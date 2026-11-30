@@ -1526,7 +1526,7 @@ function telaEtapaOperador(cfg){
       <div><h2>${cfg.titulo}</h2><p>Puxe um lote da fila para começar. Aqui aparecem só os lotes que você está trabalhando.</p></div>
     </div>
     <div class="toolbar">
-      <input id="busca-${cfg.campo}" placeholder="Buscar por código..." oninput="filtrarLista('${cfg.campo}')">
+      <input id="busca-${cfg.campo}" placeholder="Buscar por código ou cliente..." oninput="filtrarLista('${cfg.campo}')">
     </div>
 
     ${atual ? `<div class="modo-aviso">Você já está com o lote <b>${escapeHtml(atual.obj.codigo)}</b> em <b>${atual.etapa.nome}</b>. Finalize esse lote para poder puxar outro.</div>` : ''}
@@ -1610,8 +1610,9 @@ function renderCardAndamento(o, cfg){
 function filtrarLista(campo){
   const termo = document.getElementById('busca-'+campo).value.trim().toLowerCase();
   document.querySelectorAll(`#lista-andamento-${campo} .obj-card, #lista-disponivel-${campo} .obj-card`).forEach(card=>{
-    const codigo = card.dataset.codigo || '';
-    card.style.display = codigo.includes(termo) ? '' : 'none';
+    const codigo = (card.dataset.codigo || '').toLowerCase();
+    const cli = ((card.querySelector('.obj-cliente')||{}).textContent || '').toLowerCase();
+    card.style.display = (codigo.includes(termo) || cli.includes(termo)) ? '' : 'none';
   });
 }
 
@@ -1822,6 +1823,7 @@ function blocoOperadoresAtivos(){
           <div class="nome">${escapeHtml(d.operador)}</div>
           <div class="sub mono">${d.matricula ? 'Matrícula '+escapeHtml(d.matricula) : ''}</div>
         </div>
+        <span class="obj-meta">Cliente<br><b>${escapeHtml(nomeClienteObj(o))}</b></span>
         <span class="obj-meta">Caixa<br><b class="mono">${escapeHtml(o.codigo)}</b></span>
         <span class="status-pill pill-active">${INFO_STATUS[o.status].label}</span>
         <span class="obj-meta">Início<br><b>${fmtDataCurta(d.inicio)} ${fmtHoraCurta(d.inicio)}</b></span>
@@ -1845,7 +1847,7 @@ async function telaPainelGestor(){
     </div>
     ${blocoOperadoresAtivos()}
     <div class="toolbar">
-      <input id="busca-gestor" placeholder="Buscar por código..." oninput="renderTabelaGestor()">
+      <input id="busca-gestor" placeholder="Buscar por código ou cliente..." oninput="renderTabelaGestor()">
       <button class="btn btn-primary btn-sm" onclick="abrirOpcoesRelatorio()">🖨 Relatório de produção</button>
       <select id="filtro-status-gestor" onchange="renderTabelaGestor()">
         <option value="">Todos os status</option>
@@ -1853,7 +1855,7 @@ async function telaPainelGestor(){
       </select>
     </div>
     <div class="table-wrap"><table>
-      <thead><tr><th>Código</th><th>Status</th><th>Recebida em</th><th>Etapas</th><th>Observação</th><th></th></tr></thead>
+      <thead><tr><th>Cliente</th><th>Código</th><th>Status</th><th>Recebida em</th><th>Etapas</th><th>Observação</th><th></th></tr></thead>
       <tbody id="tbody-gestor"></tbody>
     </table></div>
   `;
@@ -1862,16 +1864,17 @@ function renderTabelaGestor(){
   const termo = (document.getElementById('busca-gestor')?.value||'').trim().toLowerCase();
   const filtro = document.getElementById('filtro-status-gestor')?.value||'';
   let lista = cacheObjetos.slice().reverse();
-  if(termo) lista = lista.filter(o=>o.codigo.toLowerCase().includes(termo));
+  if(termo) lista = lista.filter(o=>(o.codigo+' '+nomeClienteObj(o)).toLowerCase().includes(termo));
   if(filtro) lista = lista.filter(o=>o.status===filtro);
   const tbody = document.getElementById('tbody-gestor');
   if(!tbody) return;
   if(lista.length===0){
-    tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:30px;">Nenhuma caixa encontrada.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:30px;">Nenhuma caixa encontrada.</td></tr>`;
     return;
   }
   tbody.innerHTML = lista.map(o=>`
     <tr onclick="abrirDetalheObjeto('${escapeHtml(o.codigo)}')">
+      <td style="font-weight:700;text-transform:uppercase;letter-spacing:.04em;font-size:12px;color:var(--jade-dark);">${escapeHtml(nomeClienteObj(o))}</td>
       <td class="mono" style="font-weight:600;">${escapeHtml(o.codigo)}</td>
       <td><span class="status-pill ${statusPillClass(o.status)}">${INFO_STATUS[o.status].label}</span></td>
       <td>${fmtDT(o.criadoEm)}</td>
@@ -1911,6 +1914,7 @@ function abrirDetalheObjeto(codigo){
   modalRoot.innerHTML = `
     <div class="modal-overlay" onclick="if(event.target===this) fecharModal()">
       <div class="modal" style="max-width:640px;">
+        <div class="obj-cliente" style="margin-bottom:8px;">${escapeHtml(nomeClienteObj(o))}</div>
         <h3>Caixa ${escapeHtml(o.codigo)}</h3>
         <div class="modal-sub">Recebida em ${fmtDT(o.criadoEm)} · status atual: <b>${INFO_STATUS[o.status].label}</b></div>
         ${renderEsteira(o.status)}
