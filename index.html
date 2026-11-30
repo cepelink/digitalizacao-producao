@@ -162,6 +162,7 @@
     background:var(--jade-soft); color:var(--jade-dark); padding:6px 10px; border-radius:8px;
     letter-spacing:.03em;
   }
+  .obj-cliente{flex:1 1 100%; width:100%; font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.06em; color:var(--jade-dark); border-bottom:1px solid var(--line); padding-bottom:8px; margin-bottom:-2px; white-space:normal; overflow-wrap:anywhere;}
   .obj-meta{color:var(--muted); font-size:13px; min-width:150px;}
   .obj-meta b{color:var(--ink); font-weight:600;}
   .esteira{display:flex; align-items:center; gap:3px; flex:1; min-width:220px;}
@@ -1303,9 +1304,10 @@ function telaRecebimento(){
     ${recebidosHoje.length===0 ? '<div class="empty-state">Nenhuma caixa recebida ainda hoje.</div>' :
       `<div class="card-list">${recebidosHoje.slice().reverse().map(o=>`
         <div class="obj-card">
+          ${htmlClienteTopo(o)}
           <span class="obj-code">${escapeHtml(o.codigo)}</span>
           <span class="obj-meta">Recebida em<br><b>${fmtDT(o.criadoEm)}</b></span>
-          ${(o.ficha && (o.ficha.cliente || o.ficha.tipoDocumento)) ? `<span class="obj-meta">${escapeHtml([o.ficha.cliente, o.ficha.tipoDocumento].filter(Boolean).join(' · '))}</span>` : ''}
+          ${(o.ficha && o.ficha.tipoDocumento) ? `<span class="obj-meta">${escapeHtml(o.ficha.tipoDocumento)}</span>` : ''}
           <span class="status-pill pill-done">Registrada</span>
         </div>`).join('')}</div>`}
   `;
@@ -1561,9 +1563,17 @@ function renderObsAnteriores(o, campoAtual){
       <small>${ehOperador() ? (x.fim ? '— '+fmtDataCurta(x.fim)+' '+fmtHoraCurta(x.fim) : '') : '— '+escapeHtml(x.operador||'')+(x.fim ? ' · '+fmtDataCurta(x.fim)+' '+fmtHoraCurta(x.fim) : '')}</small></div>`).join('')}
   </div>`;
 }
+function nomeClienteObj(o){
+  const c = ((o.ficha && o.ficha.cliente) || (o.origem && o.origem.cliente) || '').trim();
+  return c || 'Sem cliente';
+}
+function htmlClienteTopo(o){
+  return `<div class="obj-cliente">${escapeHtml(nomeClienteObj(o))}</div>`;
+}
 function renderCardDisponivel(o, cfg){
   return `
     <div class="obj-card" data-codigo="${escapeHtml(o.codigo)}">
+      ${htmlClienteTopo(o)}
       <span class="obj-code">${escapeHtml(o.codigo)}</span>
       ${renderEsteira(o.status)}
       <span class="status-pill ${statusPillClass(o.status)}">${INFO_STATUS[o.status].label}</span>
@@ -1581,6 +1591,7 @@ function renderCardAndamento(o, cfg){
   const souEu = usuarioAtual && dados.matricula === usuarioAtual.matricula;
   return `
     <div class="obj-card" data-codigo="${escapeHtml(o.codigo)}">
+      ${htmlClienteTopo(o)}
       <span class="obj-code">${escapeHtml(o.codigo)}</span>
       <span class="obj-meta">Operador<br><b>${escapeHtml(dados.operador||'—')}</b></span>
       <span class="obj-meta">Início · duração<br><b>${fmtDT(dados.inicio)}</b> · ${fmtUtil(dados.inicio,null)}</span>
