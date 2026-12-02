@@ -958,7 +958,7 @@ async function conferirAdmin(senha){
   const cred = await carregarAdminCred();
   return cred ? conferirSenha(cred, senha) : senha === ADMIN_SENHA_PADRAO;
 }
-function ehAdmin(){ return !!(usuarioAtual && usuarioAtual.admin); }
+function ehAdmin(){ return !!(usuarioAtual && (usuarioAtual.admin || usuarioAtual.tipo==='gestor')); } /* gestor tem os mesmos poderes do administrador */
 function ehOperador(){ return !!(usuarioAtual && usuarioAtual.tipo==='operador'); }
 function nomeVisivel(d){
   if(!d || !d.operador) return null;
@@ -1736,9 +1736,9 @@ async function abrirTelaGestor(){
   const adm = ehAdmin();
   document.getElementById('nav-g-operadores').style.display = adm ? '' : 'none';
   document.getElementById('nav-g-config').style.display = adm ? '' : 'none';
-  document.getElementById('g-side-user').innerHTML = adm
+  document.getElementById('g-side-user').innerHTML = usuarioAtual.admin
     ? '<b>Administrador</b>Acesso total e cadastro de usuários'
-    : `<b>${escapeHtml(usuarioAtual.nome)}</b>Gestor · acompanha tudo em tempo real`;
+    : `<b>${escapeHtml(usuarioAtual.nome)}</b>Gestor · acesso total e cadastro de usuários`;
   await carregarObjetos();
   await carregarOperadores();
   irParaAbaGestor('painel');
