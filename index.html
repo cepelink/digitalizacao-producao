@@ -1601,8 +1601,12 @@ function nomeClienteObj(o){
   const c = ((o.ficha && o.ficha.cliente) || (o.origem && o.origem.cliente) || '').trim();
   return c || 'Sem cliente';
 }
+function setorObj(o){
+  return ((o.origem && o.origem.setor) || (o.ficha && o.ficha.descricao) || '').trim();
+}
 function htmlClienteTopo(o){
-  return `<div class="obj-cliente">${escapeHtml(nomeClienteObj(o))}</div>`;
+  const setor = setorObj(o);
+  return `<div class="obj-cliente">${escapeHtml(nomeClienteObj(o))}${setor ? ' - ' + escapeHtml(setor) : ''}</div>`;
 }
 function renderCardDisponivel(o, cfg){
   return `
