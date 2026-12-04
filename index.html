@@ -1313,7 +1313,7 @@ function telaRecebimento(){
   const recebidosHoje = cacheObjetos.filter(o=> o.registradoPor===usuarioAtual.matricula && new Date(o.criadoEm).toDateString()===hoje);
   return `
     <div class="main-head">
-      <div><h2>Recebimento &amp; identificação</h2><p>Objetos com destino <b>Produção</b> no app de recebimento chegam sozinhos na fila da Preparação. Use esta tela só para registrar manualmente uma caixa.</p></div>
+      <div><h2>Recebimento &amp; identificação</h2><p>Objetos com destino <b>Produção</b> no app de recebimento chegam sozinhos na fila da Preparação; os de <b>Documentos históricos</b> chegam direto na Captura, para o pessoal do tratamento. Use esta tela só para registrar manualmente uma caixa.</p></div>
     </div>
     <div class="obj-card" style="max-width:680px; flex-direction:column; align-items:stretch; gap:12px;">
       <label style="margin:0;">Código ou identificação do objeto</label>
@@ -1364,7 +1364,8 @@ function gerarCodigoAutomatico(){
 }
 /* ---- Ligação com o app de recebimento (Gerador de GRD) ----
    Lê grd_dados/objetosRecebidos (somente leitura) e grava a situação das caixas em cepe_producao/situacao_objetos. */
-const DESTINOS_VALIDOS = ['Produção', 'Envio direto', 'A definir'];
+const DEST_HIST = 'Documentos históricos'; // vem do recebimento e entra direto na Captura (equipe de tratamento de imagem)
+const DESTINOS_VALIDOS = ['Produção', DEST_HIST, 'Envio direto', 'A definir'];
 let cacheRecebGRD = {mapa:null, em:0};
 async function carregarMapaRecebimentoGRD(){
   if(cacheRecebGRD.mapa && Date.now() - cacheRecebGRD.em < 15000) return cacheRecebGRD.mapa;
@@ -1403,6 +1404,7 @@ function renderHintRecebimento(res){
     const i = res.info;
     const base = [i.cliente, i.setor, i.tipo].filter(Boolean).map(escapeHtml).join(' · ');
     if(res.destino === 'Produção'){ cls = 'ok'; txt = `✓ Encontrado no recebimento: ${base} · Destino: <b>Produção</b>`; }
+    else if(res.destino === DEST_HIST){ cls = 'ok'; txt = `✓ Encontrado no recebimento: ${base} · Destino: <b>Documentos históricos</b> — entra direto na Captura (tratamento de imagem)`; }
     else if(res.destino === 'Envio direto'){ cls = 'erro'; txt = `⚠ ${base}<br>Este objeto está marcado como <b>ENVIO DIRETO</b> — não vai para a produção.`; }
     else{ cls = 'aviso'; txt = `${base}<br>Destino ainda <b>não definido</b> no recebimento. Confirme com o gestor.`; }
   }else if(res.estado === 'nao_encontrado'){ cls = 'aviso'; txt = 'Objeto não encontrado no app de recebimento.'; }
@@ -1435,10 +1437,11 @@ function onCodigoRecebimento(){
 }
 /* ---- Envio automático: objetos com destino "Produção" no app de recebimento entram sozinhos na fila ---- */
 function criarObjetoDoRecebimento(cod, i){
+  const hist = i.destino === DEST_HIST; // Documento Histórico: pula a Preparação e vai direto para a Captura
   return {
-    codigo:cod, criadoEm:nowISO(), status:'novo',
+    codigo:cod, criadoEm:nowISO(), status: hist ? 'preparado' : 'novo', ...(hist ? {diretoCaptura:true} : {}),
     ficha:{cliente:i.cliente||'', tipoDocumento:'', descricao:i.setor||'', area:'', tipo:'', objeto:cod},
-    origem:{cliente:i.cliente||'', setor:i.setor||'', tipoCaixa:i.tipo||'', refCliente:i.refCliente||'', data:i.data||'', hora:i.hora||'', destino:'Produção'},
+    origem:{cliente:i.cliente||'', setor:i.setor||'', tipoCaixa:i.tipo||'', refCliente:i.refCliente||'', data:i.data||'', hora:i.hora||'', destino: hist ? DEST_HIST : 'Produção'},
     registradoPor:'recebimento', registradoPorNome:'Recebimento (automático)',
     preparacao:{operador:null,matricula:null,inicio:null,fim:null,observacao:null},
     captura:{operador:null,matricula:null,inicio:null,fim:null,qtdImagens:null,observacao:null},
@@ -1460,7 +1463,7 @@ async function importarDoRecebimento(){
         const ignorados = new Set(v['cepe_producao/importacao_ignorados'] ? JSON.parse(v['cepe_producao/importacao_ignorados']) : []);
         const existentes = new Set(lista.map(o=>o.codigo));
         const novos = Object.keys(mapa)
-          .filter(c=> mapa[c] && mapa[c].destino === 'Produção' && !existentes.has(c) && !ignorados.has(c))
+          .filter(c=> mapa[c] && (mapa[c].destino === 'Produção' || mapa[c].destino === DEST_HIST) && !existentes.has(c) && !ignorados.has(c))
           .sort((a,b)=> ((mapa[a].data||'')+(mapa[a].hora||'')+a).localeCompare((mapa[b].data||'')+(mapa[b].hora||'')+b))
           .map(c=>criarObjetoDoRecebimento(c, mapa[c]));
         if(!novos.length) return null;
@@ -1490,13 +1493,14 @@ window.diagnosticoImportacao = async function(){
   const ign = new Set(rawIgn ? JSON.parse(rawIgn) : []);
   const existentes = new Set(lista.map(o=>o.codigo));
   const codigos = Object.keys(mapa);
-  const destProd = codigos.filter(c=>mapa[c] && mapa[c].destino==='Produção');
+  const destProd = codigos.filter(c=>mapa[c] && (mapa[c].destino==='Produção' || mapa[c].destino===DEST_HIST));
   const r = {
     modo: Armazenar.modo(),
     objetosNoRecebimento: codigos.length,
     comDestinoProducao: destProd.length,
+    comDestinoDocumentosHistoricos: codigos.filter(c=>mapa[c] && mapa[c].destino===DEST_HIST).length,
     destinoEnvioDireto: codigos.filter(c=>mapa[c] && mapa[c].destino==='Envio direto').length,
-    destinoADefinir: codigos.filter(c=>!mapa[c] || !['Produção','Envio direto'].includes(mapa[c].destino)).length,
+    destinoADefinir: codigos.filter(c=>!mapa[c] || !['Produção',DEST_HIST,'Envio direto'].includes(mapa[c].destino)).length,
     jaNaProducao: destProd.filter(c=>existentes.has(c)).length,
     bloqueadosPorExclusaoAnterior: destProd.filter(c=>!existentes.has(c) && ign.has(c)),
     pendentesParaImportar: destProd.filter(c=>!existentes.has(c) && !ign.has(c)),
@@ -1545,7 +1549,7 @@ async function registrarCaixa(){
     cab.objeto = cab.objeto || res.chave;
     origem = {cliente:i.cliente||'', setor:i.setor||'', tipoCaixa:i.tipo||'', refCliente:i.refCliente||'', data:i.data||'', hora:i.hora||'', destino:res.destino};
   }
-  const direto = !!(document.getElementById('rec-direto-captura') && document.getElementById('rec-direto-captura').checked);
+  const direto = !!(document.getElementById('rec-direto-captura') && document.getElementById('rec-direto-captura').checked) || (res.estado === 'ok' && res.destino === DEST_HIST);
   const objeto = {
     codigo, criadoEm: nowISO(), status: direto ? 'preparado' : 'novo', ...(direto ? {diretoCaptura:true} : {}), ficha: cab, origem, registradoPor: usuarioAtual.matricula, registradoPorNome: usuarioAtual.nome,
     preparacao:{operador:null,matricula:null,inicio:null,fim:null,observacao:null},
