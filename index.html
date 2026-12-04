@@ -2026,6 +2026,88 @@ async function desfazerDiretoCaptura(codigo){
   const lista = cacheObjetos.map(o=> o.codigo!==codigo ? o : {...o, diretoCaptura:false, status:'novo'});
   if(await salvarObjetos(lista)){ mostrarToast(`Caixa ${codigo} voltou para a fila da Preparação.`); renderMainGestor(); }
 }
+/* ---- Converter caixas já enviadas como Produção em Documento Histórico (em lote, com "Selecionar todas") ---- */
+let convStatus = 'novo';
+function caixasDeProducao(){
+  return cacheObjetos.filter(o=> !o.diretoCaptura && !(o.origem && o.origem.destino===DEST_HIST));
+}
+function blocoProducaoParaHistorico(){
+  const base = caixasDeProducao();
+  const contagem = {};
+  base.forEach(o=>{ contagem[o.status] = (contagem[o.status]||0) + 1; });
+  const lista = base.filter(o=> convStatus==='todas' || o.status===convStatus)
+    .slice().sort((a,b)=> String(a.codigo).localeCompare(String(b.codigo), 'pt-BR', {numeric:true}));
+  const opcoes = `<option value="todas" ${convStatus==='todas'?'selected':''}>Todas as situações (${base.length})</option>`
+    + Object.keys(INFO_STATUS).filter(s=>contagem[s]).map(s=>`<option value="${s}" ${convStatus===s?'selected':''}>${INFO_STATUS[s].label} (${contagem[s]})</option>`).join('');
+  return `
+    <div class="section-title">Converter caixas de Produção em Documento Histórico</div>
+    <div class="obj-card" style="flex-direction:column; align-items:stretch; gap:10px; margin-bottom:22px;">
+      <div class="hint">Lista as caixas que foram enviadas como <b>Produção</b>. Marque as que devem virar <b>Documento Histórico</b> (vão para a Captura, equipe de tratamento) ou use <b>Selecionar todas</b>. As que ainda aguardam preparação passam direto para a Captura; as que já estão em andamento mantêm a situação e todo o histórico de etapas.</div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+        <input id="conv-busca" placeholder="Filtrar por código ou cliente..." oninput="filtrarConv()" style="flex:1; min-width:180px;">
+        <select id="conv-status" onchange="convStatus=this.value; renderMainGestor()" title="Situação da caixa" style="max-width:260px;">${opcoes}</select>
+      </div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+        <button class="btn btn-outline btn-sm" onclick="convSelecionar(true)">Selecionar todas</button>
+        <button class="btn btn-ghost btn-sm" onclick="convSelecionar(false)">Limpar seleção</button>
+        <span id="conv-cont" class="hint" style="margin:0;">0 de ${lista.length} selecionadas</span>
+      </div>
+      <div id="conv-lista" style="max-height:320px; overflow:auto; border:1px solid var(--line); border-radius:8px; padding:6px 10px;">
+        ${lista.length===0 ? '<div class="empty-state" style="padding:12px;">Nenhuma caixa de Produção nesta situação.</div>' : lista.map(o=>`
+          <label class="conv-item" data-busca="${escapeHtml((o.codigo+' '+nomeClienteObj(o)).toLowerCase())}" style="display:flex; gap:8px; align-items:center; padding:5px 0; margin:0; cursor:pointer;">
+            <input type="checkbox" class="chk-conv" value="${escapeHtml(o.codigo)}" onchange="atualizarContConv()" style="width:auto; margin:0;">
+            <b class="mono">${escapeHtml(o.codigo)}</b>
+            <span style="opacity:.7; flex:1;">${escapeHtml(nomeClienteObj(o))}</span>
+            <span class="status-pill pill-wait">${escapeHtml((INFO_STATUS[o.status]||{}).label || o.status)}</span>
+          </label>`).join('')}
+      </div>
+      <div><button class="btn btn-primary" onclick="converterParaHistorico()">Converter selecionadas para Documento Histórico</button></div>
+    </div>`;
+}
+function atualizarContConv(){
+  const el = document.getElementById('conv-cont'); if(!el) return;
+  const n = document.querySelectorAll('#conv-lista .chk-conv:checked').length;
+  const vis = Array.from(document.querySelectorAll('#conv-lista .conv-item')).filter(x=>x.style.display!=='none').length;
+  el.textContent = `${n} selecionada(s) · ${vis} visível(is)`;
+}
+function filtrarConv(){
+  const t = (document.getElementById('conv-busca').value||'').trim().toLowerCase();
+  document.querySelectorAll('#conv-lista .conv-item').forEach(el=>{ el.style.display = (el.dataset.busca||'').includes(t) ? 'flex' : 'none'; });
+  atualizarContConv();
+}
+/* "Selecionar todas" marca só as caixas visíveis (respeita o filtro de busca); "Limpar" desmarca tudo */
+function convSelecionar(marcar){
+  document.querySelectorAll('#conv-lista .conv-item').forEach(el=>{
+    const c = el.querySelector('.chk-conv');
+    if(!c) return;
+    if(marcar){ if(el.style.display!=='none') c.checked = true; } else c.checked = false;
+  });
+  atualizarContConv();
+}
+async function converterParaHistorico(){
+  const sel = Array.from(document.querySelectorAll('#conv-lista .chk-conv:checked')).map(c=>c.value);
+  if(!sel.length){ mostrarToast('Marque pelo menos uma caixa.'); return; }
+  if(!confirm(`Converter ${sel.length} caixa(s) para Documento Histórico?\n\nAs que aguardam preparação vão direto para a Captura (equipe de tratamento). As que já estão em andamento ou adiantadas mantêm a situação e o histórico atual.`)) return;
+  await carregarObjetos();
+  await carregarOperadores();
+  const marcadas = new Set(sel);
+  const agora = nowISO();
+  let n = 0, jaAndamento = 0;
+  const lista = cacheObjetos.map(o=>{
+    if(!marcadas.has(o.codigo) || o.diretoCaptura) return o;
+    n++;
+    const novo = {...o, diretoCaptura:true, origem:{...(o.origem||{}), destino:DEST_HIST}, convertidoHistoricoEm:agora, convertidoHistoricoPor:(usuarioAtual && usuarioAtual.matricula) || ''};
+    if(o.status==='novo') novo.status = 'preparado'; else jaAndamento++;
+    /* mantém na fila do tratamento as caixas que já entrariam nela antes da conversão */
+    if(!o.enviarTratamento && (ehOpTratamento(o.captura && o.captura.matricula) || ehOpTratamento(o.inspecao && o.inspecao.matricula))) novo.enviarTratamento = true;
+    return novo;
+  });
+  if(!n){ mostrarToast('Nenhuma das caixas marcadas pode mais ser convertida.'); renderMainGestor(); return; }
+  if(await salvarObjetos(lista)){
+    mostrarToast(`${n} caixa(s) convertida(s) para Documento Histórico` + (jaAndamento ? ` (${jaAndamento} já estavam em andamento e mantiveram a situação).` : '.'));
+    renderMainGestor();
+  }
+}
 function telaTratamentoGestor(){
   if(!tratMes) tratMes = tratMesDe(new Date().toISOString());
   const ops = cacheOperadores.filter(o=>o.perfil==='operador_tratamento');
@@ -2045,6 +2127,7 @@ function telaTratamentoGestor(){
   return `
     <div class="main-head"><div><h2>Tratamento de imagem</h2><p>Acompanhe o setor de tratamento: fila, caixas em andamento e produção de cada operador de tratamento.</p></div></div>
     ${blocoDiretoCaptura()}
+    ${blocoProducaoParaHistorico()}
     <div class="toolbar"><label style="margin:0;">Mês</label><input type="month" value="${tratMes}" onchange="tratMes=this.value||tratMesDe(new Date().toISOString()); renderMainGestor()"></div>
     <div class="stat-grid">
       <div class="stat-card"><div class="num">${fila.length}</div><div class="lbl">Aguardando tratamento</div></div>
