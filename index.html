@@ -2915,7 +2915,7 @@ function intervalosBase(t, mat){
   if(jn) r = r.map(([x,y])=>[Math.max(x,jn[0]), Math.min(y,jn[1])]).filter(([x,y])=>y>x);
   return r;
 }
-/* Quanto do expediente do colaborador deixou de contar por este registro (só nos dias que passam em okDia) */
+/* Tempo perdido: horas do expediente em que o colaborador deveria estar trabalhando mas não estava por este registro (só nos dias que passam em okDia) */
 function afastDesconto(a, okDia){
   const base = k=>{ const [y,m,d] = k.split('-').map(Number); return intervalosBase(+new Date(y,m-1,d), a.mat); };
   const soma = iv=>iv.reduce((t,[x,y])=>t+(y-x),0)*6e4;
@@ -3006,7 +3006,7 @@ function relAfastHTML(cfg){
   const periodoTxt = a=>(a.hi && a.hf) || a.ini===a.fim || !a.fim ? dataBR(a.ini) : dataBR(a.ini)+' a '+dataBR(a.fim);
   const titulo = 'Relatório de afastamentos e atrasos';
   const sub = (cfg.mat ? nomeDe(cfg.mat)+' · matrícula '+cfg.mat : 'Todos os colaboradores') + (cfg.tipo ? ' · '+afastNomeTipo(cfg.tipo) : '');
-  const nota = 'Tempo descontado = tempo de expediente (sem almoço e lanche, respeitando a jornada de cada colaborador) que deixou de contar nas caixas. Fins de semana e dias sem expediente não entram na conta.';
+  const nota = 'Tempo perdido = horas em que o colaborador deveria estar trabalhando (expediente sem almoço e lanche, respeitando a jornada e as folgas dele) mas estava de atestado/afastado, chegou atrasado ou saiu mais cedo. Fins de semana, folgas e dias sem expediente não entram na conta.';
   let corpo;
   if(!linhas.length){
     corpo = '<div class="rp-vazio">Nenhum afastamento ou atraso registrado para os filtros escolhidos.</div>';
@@ -3017,14 +3017,14 @@ function relAfastHTML(cfg){
         <div class="rp-stat"><div class="n">${colabs.length}</div><div class="l">Colaboradores</div></div>
         <div class="rp-stat"><div class="n">${T.dias}</div><div class="l">Dias úteis afastados</div></div>
         <div class="rp-stat"><div class="n">${T.atraso + T.saida + T.periodo}</div><div class="l">Atrasos, saídas e ausências</div></div>
-        <div class="rp-stat"><div class="n">${fmtMs(T.ms)}</div><div class="l">Tempo descontado</div></div>
+        <div class="rp-stat"><div class="n">${fmtMs(T.ms)}</div><div class="l">Tempo perdido</div></div>
       </div>
       <div class="rp-etapa">Resumo por colaborador</div>
-      <div class="rp-wrap"><table class="rp-table"><thead><tr><th>Colaborador</th><th>Matrícula</th><th>Registros</th><th>Dias úteis afastados</th><th>Atrasos</th><th>Saídas mais cedo</th><th>Ausências</th><th>Tempo descontado</th></tr></thead><tbody>
+      <div class="rp-wrap"><table class="rp-table"><thead><tr><th>Colaborador</th><th>Matrícula</th><th>Registros</th><th>Dias úteis afastados</th><th>Atrasos</th><th>Saídas mais cedo</th><th>Ausências</th><th>Tempo perdido</th></tr></thead><tbody>
         ${colabs.map(c=>`<tr><td><b>${escapeHtml(c.nome)}</b></td><td>${escapeHtml(c.mat)}</td><td>${c.reg}</td><td>${c.dias}</td><td>${c.atraso}</td><td>${c.saida}</td><td>${c.periodo}</td><td><b>${fmtMs(c.ms)}</b></td></tr>`).join('')}
       </tbody><tfoot><tr><td colspan="2">Total</td><td>${T.reg}</td><td>${T.dias}</td><td>${T.atraso}</td><td>${T.saida}</td><td>${T.periodo}</td><td>${fmtMs(T.ms)}</td></tr></tfoot></table></div>
       <div class="rp-etapa">Detalhamento dos registros</div>
-      <div class="rp-wrap"><table class="rp-table"><thead><tr><th>Colaborador</th><th>Tipo</th><th>Motivo</th><th>Data / período</th><th>Horário</th><th>Dias úteis</th><th>Tempo descontado</th><th>Observação</th><th>Registrado por</th></tr></thead><tbody>
+      <div class="rp-wrap"><table class="rp-table"><thead><tr><th>Colaborador</th><th>Tipo</th><th>Motivo</th><th>Data / período</th><th>Horário</th><th>Dias úteis</th><th>Tempo perdido</th><th>Observação</th><th>Registrado por</th></tr></thead><tbody>
         ${linhas.map(l=>`<tr><td>${escapeHtml(l.nome)}<div class="rp-mut">${escapeHtml(l.a.mat)}</div></td><td>${afastNomeTipo(l.t)}</td><td>${escapeHtml(l.a.motivo||'—')}</td><td>${periodoTxt(l.a)}</td><td>${escapeHtml(afastHorarioTxt(l.a))}</td><td>${l.t==='dias' ? l.d.dias : '—'}</td><td>${fmtMs(l.d.ms)}</td><td>${escapeHtml(l.a.obs||'—')}</td><td>${escapeHtml(l.a.por||'—')}${l.a.em ? '<div class="rp-mut">'+new Date(l.a.em).toLocaleDateString('pt-BR')+'</div>' : ''}</td></tr>`).join('')}
       </tbody></table></div>`;
   }
