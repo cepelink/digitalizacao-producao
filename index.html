@@ -2619,7 +2619,9 @@ function telaProducaoOperador(){
   return `
     <div class="main-head"><div><h2>Produção por operador</h2><p>Mostra a produção da OS escolhida (começa do zero a cada nova OS). As OS finalizadas ficam guardadas como relatório do mês.</p></div></div>
     <div class="toolbar">
-      <select id="filtro-prod-os" onchange="renderRelatorioProducao()" title="Período da produção">${opcoesOS.replace(`value="${padrao}"`, `value="${padrao}" selected`)}</select>
+      <select id="filtro-prod-os" onchange="['filtro-prod-de','filtro-prod-ate'].forEach(i=>{const e=document.getElementById(i); if(e) e.value='';}); renderRelatorioProducao()" title="Período da produção">${opcoesOS.replace(`value="${padrao}"`, `value="${padrao}" selected`)}</select>
+      <label style="display:flex;align-items:center;gap:6px;color:var(--muted);font-size:13px;" title="Data inicial (deixe vazio para usar a OS escolhida)">De <input type="date" id="filtro-prod-de" onchange="renderRelatorioProducao()" style="max-width:160px;"></label>
+      <label style="display:flex;align-items:center;gap:6px;color:var(--muted);font-size:13px;" title="Data final, inclusive">Até <input type="date" id="filtro-prod-ate" onchange="renderRelatorioProducao()" style="max-width:160px;"></label>
       <select id="filtro-prod-operador" onchange="renderRelatorioProducao()">
         <option value="">Todos os operadores</option>
         ${cacheOperadores.filter(o=>!ehContaGestor(o)).map(o=>`<option value="${escapeHtml(o.matricula)}">${escapeHtml(o.nome)} — ${escapeHtml(o.matricula)}</option>`).join('')}
@@ -2646,8 +2648,21 @@ function telaProducaoOperador(){
   `;
 }
 
+/* Período por datas (De / Até): quando preenchido, vale no lugar da OS / mês / ano. Devolve um "pseudo-OS" ou null. */
+function periodoDatasProducao(){
+  const a = (document.getElementById('filtro-prod-de')||{}).value || '', b = (document.getElementById('filtro-prod-ate')||{}).value || '';
+  if(!a && !b) return null;
+  const dia = (v, soma)=>{ const [y,m,d] = v.split('-').map(Number); return new Date(y, m-1, d+(soma||0)).getTime(); };
+  let x = a, z = b;
+  if(x && z && x > z){ const t = x; x = z; z = t; }   /* se inverteu as datas, corrige sozinho */
+  const ini = x ? dia(x) : 0, fim = z ? dia(z, 1) : 0;
+  const br = v => v.split('-').reverse().join('/');
+  const nome = x && z ? (x===z ? 'Dia '+br(x) : 'Período de '+br(x)+' a '+br(z)) : x ? 'A partir de '+br(x) : 'Até '+br(z);
+  return {id:'datas', datas:true, nome, ini, fim};
+}
 function limparFiltrosProducao(){
   objProdSel = '';
+  ['filtro-prod-de','filtro-prod-ate'].forEach(id=>{ const e = document.getElementById(id); if(e) e.value = ''; });
   ['filtro-prod-operador','filtro-prod-cliente'].forEach(id=>{ const e = document.getElementById(id); if(e) e.value = ''; });
   renderRelatorioProducao();
 }
@@ -2655,7 +2670,7 @@ let ultimaProducao = null, objProdSel = '';
 /* Lista de objetos (caixas) que aparecem no filtro: todos os que tiveram produção no período, do cliente e do operador escolhidos */
 function atualizarObjetosProducao(){
   const sel = document.getElementById('filtro-prod-objeto'); if(!sel) return;
-  const os = osPorValor(document.getElementById('filtro-prod-os').value);
+  const os = periodoDatasProducao() || osPorValor(document.getElementById('filtro-prod-os').value);
   const cli = document.getElementById('filtro-prod-cliente').value, mat = document.getElementById('filtro-prod-operador').value;
   const mes = document.getElementById('filtro-prod-mes').value, ano = document.getElementById('filtro-prod-ano').value;
   const ev = eventosProducao(Object.assign(os ? {de:os.ini, ate:os.fim||0} : {mes, ano}, cli ? {cliente:cli} : {}, mat ? {matricula:mat} : {}));
@@ -2667,7 +2682,7 @@ function atualizarObjetosProducao(){
 function dadosProducaoAtual(){
   const matFiltro = document.getElementById('filtro-prod-operador').value;
   const mes = document.getElementById('filtro-prod-mes').value, ano = document.getElementById('filtro-prod-ano').value;
-  const os = osPorValor(document.getElementById('filtro-prod-os').value);
+  const os = periodoDatasProducao() || osPorValor(document.getElementById('filtro-prod-os').value);
   const cli = document.getElementById('filtro-prod-cliente').value;
   const obj = objProdSel;
   const filtrado = !!(cli || obj);   /* com cliente/objeto o relatório congelado não serve: recalcula */
@@ -2691,17 +2706,18 @@ function renderRelatorioProducao(){
   const container = document.getElementById('resultado-producao');
   if(!container) return;
   const selOS = document.getElementById('filtro-prod-os').value;
-  ['filtro-prod-mes','filtro-prod-ano'].forEach(id=>{ const e = document.getElementById(id); if(e) e.disabled = selOS!=='livre'; });
+  const temDatas = !!periodoDatasProducao();
+  ['filtro-prod-mes','filtro-prod-ano'].forEach(id=>{ const e = document.getElementById(id); if(e) e.disabled = selOS!=='livre' || temDatas; });
   atualizarObjetosProducao();
   if(cacheOperadores.length===0 && !cacheOS.length){ container.innerHTML = '<div class="empty-state">Nenhum operador cadastrado.</div>'; return; }
   const d = dadosProducaoAtual(); ultimaProducao = d;
   const info = document.getElementById('info-prod-os');
   if(info){
     if(d.os){
-      const ab = !d.os.fim, dia = ab ? Math.floor((Date.now()-d.os.ini)/864e5)+1 : 0;
+      const ab = !d.os.fim && !d.os.datas, dia = ab ? Math.floor((Date.now()-d.os.ini)/864e5)+1 : 0;
       info.innerHTML = `<div class="obj-card" style="flex-direction:column;align-items:flex-start;gap:2px;margin-bottom:14px;">
-        <div><b>${escapeHtml(d.os.nome)}</b> · <span class="pill ${ab?'pill-active':'pill-done'}">${d.os.mes?'Mês atual':ab?'OS aberta':'OS finalizada'}</span></div>
-        <div style="color:var(--muted);font-size:13px;">${fmtDataBR(d.os.ini)} ${ab ? '→ em andamento · dia '+dia+' de produção' : 'a '+fmtDataBR(d.os.fim-1)}${d.congelado ? ' · 🔒 relatório salvo em '+new Date(d.os.relatorio.geradoEm).toLocaleString('pt-BR') : ''}${(d.cli||d.obj) ? ' · filtro: '+[d.cli&&'cliente '+escapeHtml(d.cli), d.obj&&'objeto '+escapeHtml(d.obj)].filter(Boolean).join(', ')+' (calculado ao vivo)' : ''}</div></div>`;
+        <div><b>${escapeHtml(d.os.nome)}</b> · <span class="pill ${ab?'pill-active':'pill-done'}">${d.os.datas?'Datas':d.os.mes?'Mês atual':ab?'OS aberta':'OS finalizada'}</span></div>
+        <div style="color:var(--muted);font-size:13px;">${d.os.datas ? 'Produção concluída no período escolhido (campos De / Até)' : fmtDataBR(d.os.ini)+' '+(ab ? '→ em andamento · dia '+dia+' de produção' : 'a '+fmtDataBR(d.os.fim-1))}${d.congelado ? ' · 🔒 relatório salvo em '+new Date(d.os.relatorio.geradoEm).toLocaleString('pt-BR') : ''}${(d.cli||d.obj) ? ' · filtro: '+[d.cli&&'cliente '+escapeHtml(d.cli), d.obj&&'objeto '+escapeHtml(d.obj)].filter(Boolean).join(', ')+' (calculado ao vivo)' : ''}</div></div>`;
     }else info.innerHTML = (d.cli||d.obj) ? `<div class="hint" style="margin-bottom:12px;">Filtro: ${[d.cli&&'cliente '+escapeHtml(d.cli), d.obj&&'objeto '+escapeHtml(d.obj)].filter(Boolean).join(', ')}</div>` : '';
   }
   const T = d.linhas.reduce((a,l)=>{ a.prep+=l.prep; a.cap+=l.cap; a.capQtd+=l.capQtd; a.ins+=l.ins; a.insQtd+=l.insQtd; a.idx+=l.idx; a.idxQtd+=l.idxQtd; a.w+=l.w; a.g+=l.g; a.total+=l.total; return a; }, {prep:0,cap:0,capQtd:0,ins:0,insQtd:0,idx:0,idxQtd:0,w:0,g:0,total:0});
@@ -2731,7 +2747,7 @@ function imprimirProducaoOS(){
   const D = ultimaProducao; if(!D) return;
   const logo = (document.querySelector('.brand-mark img')||{}).src || '';
   const titulo = 'Produção por operador' + (D.os ? ' — '+D.os.nome : '');
-  const per0 = D.os ? (fmtDataBR(D.os.ini)+' a '+(D.os.fim ? fmtDataBR(D.os.fim-1) : 'em andamento')) : ((D.mes?NOMES_MES[D.mes-1]:'Todos os meses')+' / '+(D.ano||'todos os anos'));
+  const per0 = D.os ? (D.os.datas ? D.os.nome : fmtDataBR(D.os.ini)+' a '+(D.os.fim ? fmtDataBR(D.os.fim-1) : 'em andamento')) : ((D.mes?NOMES_MES[D.mes-1]:'Todos os meses')+' / '+(D.ano||'todos os anos'));
   const per = per0 + (D.cli ? ' · '+D.cli : '') + (D.obj ? ' · objeto '+D.obj : '');
   const t = D.resumo.totais;
   const stats = rpStats([[t.caixas,'Caixas trabalhadas'],[t.etapas,'Etapas concluídas'],[t.capQtd,'Imagens capturadas'],[t.insQtd,'Imagens inspecionadas'],[t.idxQtd,'Conjuntos indexados'],[fmtMs(t.w),'Tempo útil'],[fmtMs(t.g),'Tempo perdido']]);
@@ -2749,7 +2765,7 @@ function imprimirProducaoOS(){
     <button class="btn btn-primary btn-sm" onclick="window.print()">🖨 Imprimir / salvar PDF</button></div>
   <div class="fx-page"><div class="fx-sheet rp-sheet">
     <div class="fx-head">${logo ? `<img class="fx-logo" src="${logo}" alt="CEPE">` : ''}
-      <div><h1>${escapeHtml(titulo)}</h1><div class="fx-sub">${D.os ? (D.os.fim ? 'OS finalizada' : 'OS em andamento') : 'Filtro por mês e ano'}</div></div>
+      <div><h1>${escapeHtml(titulo)}</h1><div class="fx-sub">${D.os ? (D.os.datas ? 'Filtro por datas' : D.os.fim ? 'OS finalizada' : 'OS em andamento') : 'Filtro por mês e ano'}</div></div>
       <div class="fx-id"><span class="fx-chip">${escapeHtml(per)}</span><div class="fx-form">CEPE · Controle de Produção</div></div></div>
     <div class="fx-body">${stats}${tabOps}${tabCli}
       <div class="fx-foot"><span>${nota}</span><span>Emitido em ${new Date().toLocaleString('pt-BR')} por ${escapeHtml(usuarioAtual ? usuarioAtual.nome : '')}</span></div></div>
