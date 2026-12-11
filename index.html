@@ -2675,7 +2675,7 @@ function atualizarObjetosProducao(){
   const os = periodoDatasProducao() || osPorValor(document.getElementById('filtro-prod-os').value);
   const cli = document.getElementById('filtro-prod-cliente').value, mat = document.getElementById('filtro-prod-operador').value;
   const mes = document.getElementById('filtro-prod-mes').value, ano = document.getElementById('filtro-prod-ano').value;
-  const ev = eventosProducao(Object.assign(os ? {de:os.ini, ate:os.fim||0} : {mes, ano}, cli ? {cliente:cli} : {}, mat ? {matricula:mat} : {}));
+  const ev = eventosProducao(Object.assign({porFinalizacao:true}, os ? {de:os.ini, ate:os.fim||0} : {mes, ano}, cli ? {cliente:cli} : {}, mat ? {matricula:mat} : {}));
   const m = new Map(); ev.forEach(x=>{ const r = m.get(x.codigo) || {n:0, cli:x.cliente}; r.n++; m.set(x.codigo, r); });
   const lista = [...m.entries()].sort((a,b)=>String(a[0]).localeCompare(String(b[0]),'pt-BR',{numeric:true}));
   if(objProdSel && !m.has(objProdSel)) objProdSel = '';
@@ -2689,9 +2689,9 @@ function dadosProducaoAtual(){
   const obj = objProdSel;
   const filtrado = !!(cli || obj);   /* com cliente/objeto o relatório congelado não serve: recalcula */
   let resumo, congelado = false;
-  if(os && os.fim && os.relatorio && !filtrado){ resumo = os.relatorio; congelado = true; }
+  if(false && os && os.fim && os.relatorio && !filtrado){ resumo = os.relatorio; congelado = true; }  /* relatório congelado desativado: usa sempre a contagem por caixa finalizada */
   else {
-    let ev = eventosProducao(Object.assign(os ? {de:os.ini, ate:os.fim||0} : {mes, ano}, cli ? {cliente:cli} : {}));
+    let ev = eventosProducao(Object.assign({porFinalizacao:true}, os ? {de:os.ini, ate:os.fim||0} : {mes, ano}, cli ? {cliente:cli} : {}));
     if(obj) ev = ev.filter(x=>String(x.codigo)===obj);
     resumo = resumirEventos(ev);
   }
@@ -2783,7 +2783,7 @@ function renderRelatorioProducao(){
       <tfoot><tr><td><b>Total</b></td><td>${T.prep}</td><td>${T.cap}</td><td>${T.capQtd}</td><td>${T.ins}</td><td>${T.insQtd}</td><td>${T.idx}</td><td>${T.idxQtd}</td><td><b>${T.total}</b></td><td>${fmtMs(T.w)}</td><td>${fmtMs(T.g)}</td></tr></tfoot>
     </table></div>
     ${blocoFinalizadasHTML(d, false)}
-    <div class="hint" style="margin-top:10px;">Tempo útil = só o expediente (07:30–16:30, sem almoço e lanche). Tempo perdido = intervalo entre o fim de um lote e o início do próximo do mesmo operador, dentro do expediente.</div>
+    <div class="hint" style="margin-top:10px;">Cada caixa conta no período em que foi <b>finalizada</b>, com todas as suas etapas (mesmo as feitas em meses anteriores). Caixas em aberto não entram nesta tabela. Tempo útil = só o expediente (07:30–16:30, sem almoço e lanche). Tempo perdido = intervalo entre o fim de um lote e o início do próximo do mesmo operador, dentro do expediente.</div>
   `;
 }
 
@@ -2802,7 +2802,7 @@ function imprimirProducaoOS(){
   const tabCli = (D.resumo.clientes||[]).length ? `<div class="fx-sec">Produção por cliente</div><div class="rp-wrap"><table class="rp-table">
     <thead><tr><th>Cliente</th><th>Caixas</th><th>Etapas</th><th>Imagens capt.</th><th>Imagens insp.</th><th>Conjuntos</th><th>Tempo útil</th><th>Tempo perdido</th></tr></thead>
     <tbody>${D.resumo.clientes.map(c=>`<tr><td><b>${escapeHtml(c.nome)}</b></td><td>${c.caixas}</td><td>${c.etapas}</td><td>${c.capQtd}</td><td>${c.insQtd}</td><td>${c.idxQtd}</td><td>${fmtMs(c.w)}</td><td>${fmtMs(c.g)}</td></tr>`).join('')}</tbody></table></div>` : '';
-  const nota = (D.congelado ? 'Relatório salvo da OS (dados congelados em '+new Date(D.os.relatorio.geradoEm).toLocaleString('pt-BR')+'). ' : '') + 'Tempo útil = expediente 07:30–16:30, sem almoço (12:00–13:00) e lanche (15:00–15:15). Tempo perdido = intervalo entre lotes do mesmo operador, dentro do expediente.';
+  const nota = 'Cada caixa entra no período em que foi finalizada, com todas as suas etapas (mesmo as feitas antes); caixas em aberto não entram na produção. ' + (D.congelado ? 'Relatório salvo da OS (dados congelados em '+new Date(D.os.relatorio.geradoEm).toLocaleString('pt-BR')+'). ' : '') + 'Tempo útil = expediente 07:30–16:30, sem almoço (12:00–13:00) e lanche (15:00–15:15). Tempo perdido = intervalo entre lotes do mesmo operador, dentro do expediente.';
   const root = document.getElementById('ficha-root');
   root.innerHTML = `
   <div class="fx-bar no-print"><span class="fx-bar-t">${escapeHtml(titulo)}</span>
@@ -3676,16 +3676,29 @@ function eventosProducao(f){
     if(f.codigo && o.codigo !== f.codigo) return;
     const tdoc = ((o.ficha && o.ficha.tipoDocumento) || '').trim();
     if(f.tipoDoc && tdoc.toLowerCase() !== f.tipoDoc.toLowerCase()) return;
+    /* porFinalizacao: a caixa inteira (todas as etapas, mesmo as de meses anteriores) entra no período em que ela foi FINALIZADA.
+       Caixas ainda em aberto não entram. Sem esse modo, cada etapa conta na data em que foi concluída. */
+    if(f.porFinalizacao){
+      const fc = dataFinalizacaoCaixa(o);
+      if(!(fc > 0)) return;
+      const dc = new Date(fc);
+      if(f.mes && dc.getMonth()+1 !== Number(f.mes)) return;
+      if(f.ano && dc.getFullYear() !== Number(f.ano)) return;
+      if(f.de && fc < f.de) return;
+      if(f.ate && fc >= f.ate) return;
+    }
     ETAPAS_REL.forEach(e=>{
       if(f.etapa && f.etapa !== e.k) return;
       const d = o[e.k];
       if(!d || !d.fim) return;
       if(d.matricula && gest.has(d.matricula)) return;
       const dt = new Date(d.fim);
-      if(f.mes && dt.getMonth()+1 !== Number(f.mes)) return;
-      if(f.ano && dt.getFullYear() !== Number(f.ano)) return;
-      if(f.de && +dt < f.de) return;
-      if(f.ate && +dt >= f.ate) return;
+      if(!f.porFinalizacao){
+        if(f.mes && dt.getMonth()+1 !== Number(f.mes)) return;
+        if(f.ano && dt.getFullYear() !== Number(f.ano)) return;
+        if(f.de && +dt < f.de) return;
+        if(f.ate && +dt >= f.ate) return;
+      }
       if(f.matricula && d.matricula !== f.matricula) return;
       ev.push({codigo:o.codigo, cliente:cli, tipoDoc:tdoc, etapa:e.nome, k:e.k, operador:d.operador||'—', matricula:d.matricula||'',
                inicio:d.inicio, fim:d.fim, qtd:e.q ? (d[e.q]||0) : null, ql:e.ql,
@@ -4046,7 +4059,7 @@ function caixasVindasDoMesAnterior(cfg){
   return {linhas:Array.from(mapa.values()).sort((a,b)=>b.n-a.n || a.cli.localeCompare(b.cli,'pt-BR')), total, conc};
 }
 function relatorioMensalHTML(cfg){
-  const ev = eventosProducao({cliente:cfg.cliente, tipoDoc:cfg.tipoDoc, mes:cfg.mes, ano:cfg.ano});
+  const ev = eventosProducao({cliente:cfg.cliente, tipoDoc:cfg.tipoDoc, mes:cfg.mes, ano:cfg.ano, porFinalizacao:true});
   const tot = somarEventos(ev);
   const rest = lotesRestantesPorEtapa(cfg.cliente, cfg.tipoDoc);
   const vindas = caixasVindasDoMesAnterior(cfg);
@@ -4062,13 +4075,13 @@ function relatorioMensalHTML(cfg){
   const cliTxt = cfg.cliente || 'Todos os clientes', tipoTxt = cfg.tipoDoc || 'Todos os tipos';
   const titulo = 'Relatório mensal de produção';
   const totalResta = lotesRestantesTotal(cfg.cliente, cfg.tipoDoc);
-  const NOTA = 'Imagens, indexações e tratamento consideram as etapas concluídas dentro do mês. Os lotes restantes mostram a situação atual de cada etapa (todas as caixas que ainda não a concluíram), sem limitar ao mês. Uma mesma caixa pode aparecer em mais de uma etapa na tabela; o total de lotes que restam conta cada caixa uma única vez.';
+  const NOTA = 'Cada caixa é contada no mês em que foi finalizada (chegou em Pronto), com todas as suas etapas, mesmo as feitas em meses anteriores. Caixas ainda em aberto não entram na produção do mês. Os lotes restantes mostram a situação atual de cada etapa (todas as caixas que ainda não a concluíram), sem limitar ao mês. Uma mesma caixa pode aparecer em mais de uma etapa na tabela; o total de lotes que restam conta cada caixa uma única vez.';
 
   const identificacao = `<div class="fx-sec">Identificação</div><div class="rp-wrap"><table class="rp-table">
     <thead><tr><th>Cliente</th><th>Tipo de documento</th><th>Período</th></tr></thead>
     <tbody><tr><td><b>${escapeHtml(cliTxt)}</b></td><td><b>${escapeHtml(tipoTxt)}</b></td><td>${escapeHtml(per)}</td></tr></tbody></table></div>`;
 
-  const totais = rpStats([[fN(tot.capQtd),'Total de imagens capturadas'],[fN(tot.insQtd),'Total de imagens inspecionadas'],[fN(tot.idxQtd),'Total de indexações'],[fN(tot.trtQtd),'Total de imagens tratadas'],[fN(tot.nCaixas),'Lotes trabalhados no mês'],[fN(totalResta),'Lotes que ainda restam'],[fN(vindas.total),'Caixas vindas de meses anteriores'],[fN(finMes),'Caixas finalizadas no mês']]);
+  const totais = rpStats([[fN(tot.capQtd),'Total de imagens capturadas'],[fN(tot.insQtd),'Total de imagens inspecionadas'],[fN(tot.idxQtd),'Total de indexações'],[fN(tot.trtQtd),'Total de imagens tratadas'],[fN(tot.nCaixas),'Lotes finalizados no mês'],[fN(totalResta),'Lotes que ainda restam'],[fN(vindas.total),'Caixas vindas de meses anteriores']]);
 
   const restTab = `<div class="fx-sec">Lotes que ainda restam por etapa</div><div class="rp-wrap"><table class="rp-table">
     <thead><tr><th>Etapa</th><th>Em andamento</th><th>Na fila (aguardando)</th><th>Ainda não chegaram</th><th>Restam na etapa</th></tr></thead>
