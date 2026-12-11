@@ -3938,7 +3938,7 @@ function tiposDocumentoConhecidos(){
 /* Lotes que ainda restam por etapa: caixas que ainda não terminaram aquela etapa (situação atual, não depende do mês) */
 function lotesRestantesPorEtapa(cliente, tipoDoc){
   const objs = cacheObjetos.filter(o=>{
-    const c = ((o.ficha && o.ficha.cliente) || '').trim().toLowerCase();
+    const c = ((o.ficha && o.ficha.cliente) || (o.origem && o.origem.cliente) || '').trim().toLowerCase();
     const t = ((o.ficha && o.ficha.tipoDocumento) || '').trim().toLowerCase();
     return (!cliente || c === cliente.toLowerCase()) && (!tipoDoc || t === tipoDoc.toLowerCase());
   });
@@ -3954,6 +3954,18 @@ function lotesRestantesPorEtapa(cliente, tipoDoc){
     return {nome:e.nome, fila, ativo, antes, resta:fila + ativo + antes};
   });
 }
+/* Total de caixas distintas que ainda restam (não passaram da Indexação). Cada caixa conta UMA vez,
+   mesmo estando "antes" de várias etapas. Somar a coluna "Restam na etapa" repetia a mesma caixa. */
+function lotesRestantesTotal(cliente, tipoDoc){
+  return cacheObjetos.filter(o=>{
+    const c = ((o.ficha && o.ficha.cliente) || (o.origem && o.origem.cliente) || '').trim().toLowerCase();
+    const t = ((o.ficha && o.ficha.tipoDocumento) || '').trim().toLowerCase();
+    if(cliente && c !== cliente.toLowerCase()) return false;
+    if(tipoDoc && t !== tipoDoc.toLowerCase()) return false;
+    const i = INFO_STATUS[o.status];
+    return !!i && i.idx <= 4;
+  }).length;
+}
 function relatorioMensalHTML(cfg){
   const ev = eventosProducao({cliente:cfg.cliente, tipoDoc:cfg.tipoDoc, mes:cfg.mes, ano:cfg.ano});
   const tot = somarEventos(ev);
@@ -3962,8 +3974,8 @@ function relatorioMensalHTML(cfg){
   const per = NOMES_MES[cfg.mes-1] + ' de ' + cfg.ano;
   const cliTxt = cfg.cliente || 'Todos os clientes', tipoTxt = cfg.tipoDoc || 'Todos os tipos';
   const titulo = 'Relatório mensal de produção';
-  const totalResta = rest.reduce((a,r)=>a+r.resta,0);
-  const NOTA = 'Imagens e indexações consideram as etapas concluídas dentro do mês. Os lotes restantes mostram a situação atual de cada etapa (todas as caixas que ainda não a concluíram), sem limitar ao mês.';
+  const totalResta = lotesRestantesTotal(cfg.cliente, cfg.tipoDoc);
+  const NOTA = 'Imagens e indexações consideram as etapas concluídas dentro do mês. Os lotes restantes mostram a situação atual de cada etapa (todas as caixas que ainda não a concluíram), sem limitar ao mês. Uma mesma caixa pode aparecer em mais de uma etapa na tabela; o total de lotes que restam conta cada caixa uma única vez.';
 
   const identificacao = `<div class="fx-sec">Identificação</div><div class="rp-wrap"><table class="rp-table">
     <thead><tr><th>Cliente</th><th>Tipo de documento</th><th>Período</th></tr></thead>
