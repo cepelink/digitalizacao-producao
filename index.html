@@ -4012,8 +4012,6 @@ function lotesRestantesTotal(cliente, tipoDoc){
     return !!i && i.idx <= 4;
   }).length;
 }
-/* Caixas que vieram do mês anterior: recebidas antes do dia 1º do mês escolhido e ainda NÃO concluídas na produção
-   naquele dia 1º. "Concluída" = chegou em Pronto (data de fim da última etapa). */
 /* Uma caixa só está FINALIZADA quando chegou em "Pronto" (passou por todas as etapas, inclusive tratamento quando há).
    A data de finalização é a do último fim registrado, não importa em que mês as etapas anteriores foram feitas.
    Retorna null se não está finalizada, -1 se está mas sem data registrada. */
@@ -4024,18 +4022,25 @@ function dataFinalizacaoCaixa(o){
   return m || -1;
 }
 function caixasVindasDoMesAnterior(cfg){
+  /* "Veio do mês anterior" = a caixa já tinha alguma etapa começada/feita ANTES do dia 1º do mês escolhido
+     e não estava finalizada nessa data. (Não usa a data de cadastro da caixa, que pode ser a da importação.) */
   const ini = new Date(+cfg.ano, +cfg.mes-1, 1).getTime(), fimMes = new Date(+cfg.ano, +cfg.mes, 1).getTime();
-  const fimProd = dataFinalizacaoCaixa;
+  const trabalhouAntes = o => ['preparacao','captura','inspecao','indexacao','tratamento'].some(k=>{
+    const d = o[k]; if(!d) return false;
+    const t = d.inicio ? +new Date(d.inicio) : (d.fim ? +new Date(d.fim) : 0);
+    return !!t && t < ini;
+  });
   const mapa = new Map(); let total = 0, conc = 0;
   cacheObjetos.forEach(o=>{
     const cli = ((o.ficha && o.ficha.cliente) || (o.origem && o.origem.cliente) || '').trim() || 'Sem cliente informado';
     const tdoc = ((o.ficha && o.ficha.tipoDocumento) || '').trim();
     if(cfg.cliente && cli.toLowerCase() !== cfg.cliente.toLowerCase()) return;
     if(cfg.tipoDoc && tdoc.toLowerCase() !== cfg.tipoDoc.toLowerCase()) return;
-    const criada = +new Date(o.criadoEm); if(!criada || criada >= ini) return;
-    const f = fimProd(o); if(f !== null && f < ini) return;
-    const r = mapa.get(cli) || {cli, n:0, concl:0}; mapa.set(cli, r);
-    r.n++; total++;
+    if(!trabalhouAntes(o)) return;
+    const f = dataFinalizacaoCaixa(o);
+    if(f !== null && f < ini) return;                 /* já estava finalizada antes do mês */
+    const r = mapa.get(cli) || {cli, n:0, concl:0, cods:[]}; mapa.set(cli, r);
+    r.n++; total++; r.cods.push(String(o.codigo));
     if(f !== null && f < fimMes){ r.concl++; conc++; }
   });
   return {linhas:Array.from(mapa.values()).sort((a,b)=>b.n-a.n || a.cli.localeCompare(b.cli,'pt-BR')), total, conc};
@@ -4063,18 +4068,18 @@ function relatorioMensalHTML(cfg){
     <thead><tr><th>Cliente</th><th>Tipo de documento</th><th>Período</th></tr></thead>
     <tbody><tr><td><b>${escapeHtml(cliTxt)}</b></td><td><b>${escapeHtml(tipoTxt)}</b></td><td>${escapeHtml(per)}</td></tr></tbody></table></div>`;
 
-  const totais = rpStats([[fN(tot.capQtd),'Total de imagens capturadas'],[fN(tot.insQtd),'Total de imagens inspecionadas'],[fN(tot.idxQtd),'Total de indexações'],[fN(tot.trtQtd),'Total de imagens tratadas'],[fN(tot.nCaixas),'Lotes trabalhados no mês'],[fN(totalResta),'Lotes que ainda restam'],[fN(vindas.total),'Caixas vindas de '+mesAntNome],[fN(finMes),'Caixas finalizadas no mês']]);
+  const totais = rpStats([[fN(tot.capQtd),'Total de imagens capturadas'],[fN(tot.insQtd),'Total de imagens inspecionadas'],[fN(tot.idxQtd),'Total de indexações'],[fN(tot.trtQtd),'Total de imagens tratadas'],[fN(tot.nCaixas),'Lotes trabalhados no mês'],[fN(totalResta),'Lotes que ainda restam'],[fN(vindas.total),'Caixas vindas de meses anteriores'],[fN(finMes),'Caixas finalizadas no mês']]);
 
   const restTab = `<div class="fx-sec">Lotes que ainda restam por etapa</div><div class="rp-wrap"><table class="rp-table">
     <thead><tr><th>Etapa</th><th>Em andamento</th><th>Na fila (aguardando)</th><th>Ainda não chegaram</th><th>Restam na etapa</th></tr></thead>
     <tbody>${rest.map(r=>`<tr><td><b>${r.nome}</b></td><td>${fN(r.ativo)}</td><td>${fN(r.fila)}</td><td>${fN(r.antes)}</td><td><b>${fN(r.resta)}</b></td></tr>`).join('')}</tbody></table></div>`;
 
-  const vindasTab = `<div class="fx-sec">Caixas que vieram de ${mesAntNome} para ${NOMES_MES[cfg.mes-1]}, por cliente</div>` + (vindas.linhas.length
+  const vindasTab = `<div class="fx-sec">Caixas que vieram de meses anteriores para ${NOMES_MES[cfg.mes-1]}, por cliente</div>` + (vindas.linhas.length
     ? `<div class="rp-wrap"><table class="rp-table">
-    <thead><tr><th>Cliente</th><th>Vieram do mês anterior</th><th>Concluídas em ${NOMES_MES[cfg.mes-1]}</th><th>Em aberto ao fim do mês</th></tr></thead>
-    <tbody>${vindas.linhas.map(r=>`<tr><td><b>${escapeHtml(r.cli)}</b></td><td>${fN(r.n)}</td><td>${fN(r.concl)}</td><td>${fN(r.n-r.concl)}</td></tr>`).join('')}</tbody>
-    <tfoot><tr><td>Total</td><td>${fN(vindas.total)}</td><td>${fN(vindas.conc)}</td><td>${fN(vindas.total-vindas.conc)}</td></tr></tfoot></table></div>`
-    : '<div class="rp-vazio">Nenhuma caixa veio do mês anterior para os filtros escolhidos.</div>');
+    <thead><tr><th>Cliente</th><th>Vieram de meses anteriores</th><th>Concluídas em ${NOMES_MES[cfg.mes-1]}</th><th>Em aberto ao fim do mês</th><th>Caixas</th></tr></thead>
+    <tbody>${vindas.linhas.map(r=>`<tr><td><b>${escapeHtml(r.cli)}</b></td><td>${fN(r.n)}</td><td>${fN(r.concl)}</td><td>${fN(r.n-r.concl)}</td><td class="mono" style="font-size:11px;">${r.cods.slice(0,12).map(escapeHtml).join(', ')}${r.cods.length>12?' … +'+(r.cods.length-12):''}</td></tr>`).join('')}</tbody>
+    <tfoot><tr><td>Total</td><td>${fN(vindas.total)}</td><td>${fN(vindas.conc)}</td><td>${fN(vindas.total-vindas.conc)}</td><td></td></tr></tfoot></table></div>`
+    : '<div class="rp-vazio">Nenhuma caixa veio de meses anteriores para os filtros escolhidos.</div>');
 
   let detalhe = '';
   if(ev.length){
