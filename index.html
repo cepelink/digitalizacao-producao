@@ -2356,6 +2356,7 @@ async function telaPainelGestor(){
       <input id="busca-gestor" placeholder="Buscar por código ou cliente..." oninput="renderTabelaGestor()">
       <button class="btn btn-primary btn-sm" onclick="abrirOpcoesRelatorio()">🖨 Relatório de produção</button>
       <button class="btn btn-primary btn-sm" onclick="abrirRelatorioMensal()">📅 Relatório mensal</button>
+      <button class="btn btn-ghost btn-sm" onclick="abrirPadronizarTipoDoc()" title="Trocar o tipo de documento em várias fichas de uma vez">🏷 Padronizar tipo de documento</button>
       <select id="filtro-status-gestor" onchange="renderTabelaGestor()">
         <option value="">Todos os status</option>
         ${Object.keys(INFO_STATUS).map(s=>`<option value="${s}">${INFO_STATUS[s].label}</option>`).join('')}
@@ -4051,6 +4052,80 @@ async function gerarRelatorioMensal(){
   root.classList.add('aberta'); root.scrollTop = 0;
   document.body.classList.add('imprimindo-ficha');
   document.body.style.overflow = 'hidden';
+}
+
+
+/* =========================================================
+   PADRONIZAR TIPO DE DOCUMENTO (troca em lote, inclusive fichas já finalizadas)
+========================================================= */
+let ptdGrupos = [];
+function ptdCliObj(o){ return ((o.ficha && o.ficha.cliente) || (o.origem && o.origem.cliente) || '').trim().toLowerCase(); }
+function ptdTipoObj(o){ return ((o.ficha && o.ficha.tipoDocumento) || '').trim(); }
+function ptdFiltradas(){
+  const cli = (document.getElementById('ptd-cli')||{}).value || '';
+  return cacheObjetos.filter(o=> !cli || ptdCliObj(o) === cli.toLowerCase());
+}
+function ptdDesenharLista(){
+  const mapa = new Map();
+  ptdFiltradas().forEach(o=>{
+    const t = ptdTipoObj(o), k = t.toLowerCase();
+    if(!mapa.has(k)) mapa.set(k, {k, nome:t, n:0});
+    mapa.get(k).n++;
+  });
+  ptdGrupos = Array.from(mapa.values()).sort((a,b)=> (a.k===''?1:0)-(b.k===''?1:0) || a.nome.localeCompare(b.nome,'pt-BR'));
+  const box = document.getElementById('ptd-lista');
+  if(!box) return;
+  box.innerHTML = ptdGrupos.length ? ptdGrupos.map((g,i)=>`
+    <label style="display:flex;align-items:center;gap:8px;margin:6px 0;cursor:pointer;">
+      <input type="checkbox" class="ptd-ck" value="${i}" style="width:auto;margin:0;">
+      <span>${g.k==='' ? '<i>(sem tipo informado)</i>' : escapeHtml(g.nome)}</span>
+      <span style="color:var(--muted);font-size:13px;">· ${g.n} ${g.n===1?'ficha':'fichas'}</span>
+    </label>`).join('') : '<div class="hint">Nenhuma ficha encontrada.</div>';
+}
+function abrirPadronizarTipoDoc(){
+  const clientes = clientesConhecidos();
+  document.getElementById('modal-root').innerHTML = `
+    <div class="modal-overlay" onclick="if(event.target===this) fecharModal()">
+      <div class="modal" style="max-width:520px;">
+        <h3>Padronizar tipo de documento</h3>
+        <div class="modal-sub">Marque os tipos que devem ser trocados e informe o nome correto. A troca vale para todas as fichas marcadas, inclusive as já finalizadas.</div>
+        <label>Cliente (opcional)</label>
+        <select id="ptd-cli" onchange="ptdDesenharLista()"><option value="">Todos os clientes</option>${clientes.map(c=>`<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('')}</select>
+        <label>Tipos encontrados</label>
+        <div id="ptd-lista" style="max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:6px 12px;"></div>
+        <label>Novo tipo de documento</label>
+        <input id="ptd-novo" list="dl-ptd" placeholder="Ex: Inquérito" autocomplete="off">
+        <datalist id="dl-ptd">${sugestoesFicha('tipoDocumento').map(v=>`<option value="${escapeHtml(v)}">`).join('')}</datalist>
+        <div class="err" id="ptd-err"></div>
+        <div class="modal-actions">
+          <button class="btn btn-ghost" onclick="fecharModal()">Cancelar</button>
+          <button class="btn btn-primary" style="margin-top:0;" onclick="aplicarPadronizarTipoDoc()">Aplicar troca</button>
+        </div>
+      </div>
+    </div>`;
+  ptdDesenharLista();
+}
+async function aplicarPadronizarTipoDoc(){
+  const err = document.getElementById('ptd-err');
+  const novo = (document.getElementById('ptd-novo').value || '').trim();
+  const marcados = Array.from(document.querySelectorAll('.ptd-ck:checked')).map(e=>ptdGrupos[+e.value]).filter(Boolean);
+  if(!marcados.length){ err.textContent = 'Marque pelo menos um tipo da lista.'; return; }
+  if(!novo){ err.textContent = 'Informe o novo tipo de documento.'; return; }
+  const cli = document.getElementById('ptd-cli').value || '';
+  const chaves = new Set(marcados.map(g=>g.k));
+  const alvo = o => (!cli || ptdCliObj(o) === cli.toLowerCase()) && chaves.has(ptdTipoObj(o).toLowerCase()) && ptdTipoObj(o) !== novo;
+  const qtd = cacheObjetos.filter(alvo).length;
+  if(!qtd){ err.textContent = 'Nenhuma ficha precisa de mudança (já estão com esse nome).'; return; }
+  if(!confirm('Trocar o tipo de documento para "'+novo+'" em '+qtd+(qtd===1?' ficha':' fichas')+(cli?' do cliente '+cli:'')+'?\n\nIsso também altera as fichas já finalizadas.')) return;
+  err.textContent = 'Salvando…';
+  let ok = false;
+  try{
+    await carregarObjetos();
+    const n = cacheObjetos.filter(alvo).length;
+    ok = await salvarObjetos(cacheObjetos.map(o=> alvo(o) ? {...o, ficha:{...(o.ficha||{}), tipoDocumento:novo}} : o));
+    if(ok){ fecharModal(); mostrarToast('Tipo de documento atualizado em '+n+(n===1?' ficha.':' fichas.')); if(typeof renderMainGestor==='function') renderMainGestor(); return; }
+  }catch(e){ console.error(e); }
+  err.textContent = '⚠ Não foi possível salvar. Tente novamente.';
 }
 
 /* =========================================================
