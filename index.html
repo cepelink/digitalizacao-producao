@@ -4026,13 +4026,16 @@ function lotesRestantesTotal(cliente, tipoDoc){
   }).length;
 }
 /* Uma caixa só está FINALIZADA quando chegou em "Pronto" (passou por todas as etapas, inclusive tratamento quando há).
-   A data de finalização é a do último fim registrado, não importa em que mês as etapas anteriores foram feitas.
+   A data de finalização é o término da última etapa do fluxo, não importa em que mês as etapas anteriores foram feitas.
    Retorna null se não está finalizada, -1 se está mas sem data registrada. */
 function dataFinalizacaoCaixa(o){
   if(!o || o.status!=='pronto') return null;
-  const t = ['captura','inspecao','indexacao','tratamento'].map(k=> o[k] && o[k].fim ? +new Date(o[k].fim) : 0);
-  const m = Math.max(0, ...t);
-  return m || -1;
+  /* vale a ÚLTIMA etapa do fluxo que tem término (tratamento > indexação > inspeção > captura), e não a maior data:
+     assim uma data errada numa etapa anterior não muda o mês em que a caixa foi finalizada */
+  for(const k of ['tratamento','indexacao','inspecao','captura']){
+    if(o[k] && o[k].fim){ const t = +new Date(o[k].fim); if(t) return t; }
+  }
+  return -1;
 }
 function caixasVindasDoMesAnterior(cfg){
   /* "Veio do mês anterior" = a caixa já tinha alguma etapa começada/feita ANTES do dia 1º do mês escolhido
