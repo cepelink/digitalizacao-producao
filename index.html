@@ -651,6 +651,26 @@
   .rec-lookup.ok{background:var(--jade-soft); border-color:#bfe3d1; color:var(--jade-dark);}
   .rec-lookup.erro{background:var(--danger-soft); border-color:#f0c4c4; color:var(--danger); font-weight:500;}
   .rec-lookup.aviso{background:var(--amber-soft); border-color:#ecd9a8; color:#7a5212;}
+
+/* ===== NATAL (para remover: apague este bloco e o script "natal") ===== */
+@media screen{
+:root{--bg:#F6F1E4; --line:#E6DCC3; --jade:#146B3A; --jade-dark:#0B4D2A; --jade-deep:#0B3D2E;}
+.btn-primary{background:#B3202A;} .btn-primary:hover{background:#8E1720;}
+.login-card::before{background:repeating-linear-gradient(45deg,#B3202A 0 10px,#fff 10px 20px);}
+.side .navlink.active:not([data-etapa]){background:#B3202A;}
+body::after{content:""; position:fixed; top:env(safe-area-inset-top,0px); left:0; right:0; height:18px; background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20width%3D%27120%27%20height%3D%2718%27%20viewBox%3D%270%200%20120%2018%27%3E%3Cpath%20d%3D%27M0%203Q30%2013%2060%203T120%203%27%20fill%3D%27none%27%20stroke%3D%27%232b4a3c%27%20stroke-width%3D%271.5%27/%3E%3Cellipse%20cx%3D%2715%27%20cy%3D%2712%27%20rx%3D%273.5%27%20ry%3D%275%27%20fill%3D%27%23E0393E%27/%3E%3Cellipse%20cx%3D%2745%27%20cy%3D%2711%27%20rx%3D%273.5%27%20ry%3D%275%27%20fill%3D%27%23F2C230%27/%3E%3Cellipse%20cx%3D%2775%27%20cy%3D%277%27%20rx%3D%273.5%27%20ry%3D%275%27%20fill%3D%27%232F9BE1%27/%3E%3Cellipse%20cx%3D%27105%27%20cy%3D%2711%27%20rx%3D%273.5%27%20ry%3D%275%27%20fill%3D%27%2322B573%27/%3E%3C/svg%3E") repeat-x; z-index:60; pointer-events:none; animation:pisca 1.6s steps(2,jump-none) infinite;}
+@keyframes pisca{50%{filter:brightness(1.6) saturate(1.4);}}
+.brand h1{position:relative; width:max-content; margin-top:8px;}
+.brand h1::after{content:""; position:absolute; width:26px; height:22px; right:-17px; top:-11px; background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20width%3D%2740%27%20height%3D%2730%27%20viewBox%3D%270%200%2040%2030%27%3E%3Cpath%20d%3D%27M5%2024C7%209%2017%202%2030%208L34%2017L27%2012L27%2024Z%27%20fill%3D%27%23C1272D%27/%3E%3Crect%20x%3D%272%27%20y%3D%2721%27%20width%3D%2729%27%20height%3D%278%27%20rx%3D%274%27%20fill%3D%27%23fff%27%20stroke%3D%27%23ccc%27/%3E%3Ccircle%20cx%3D%2734%27%20cy%3D%2718%27%20r%3D%274.5%27%20fill%3D%27%23fff%27%20stroke%3D%27%23ccc%27/%3E%3C/svg%3E") center/contain no-repeat; transform:rotate(12deg);}
+#tela-login .login-card .brand-sub::after{content:"🎄 Feliz Natal, equipe!"; display:block; margin-top:8px; color:#B3202A; font-weight:600; font-size:16px;}
+.side-foot::before{content:""; display:block; height:70px; margin-bottom:8px; background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20width%3D%27100%27%20height%3D%2762%27%20viewBox%3D%270%200%20100%2062%27%3E%3Cpath%20d%3D%27M50%208L34%2032H42L27%2052H73L58%2032H66Z%27%20fill%3D%27%232E9E62%27/%3E%3Crect%20x%3D%2745%27%20y%3D%2752%27%20width%3D%2710%27%20height%3D%279%27%20fill%3D%27%238A5A2B%27/%3E%3Ccircle%20cx%3D%2750%27%20cy%3D%279%27%20r%3D%275%27%20fill%3D%27%23F2C230%27/%3E%3Ccircle%20cx%3D%2744%27%20cy%3D%2730%27%20r%3D%273%27%20fill%3D%27%23E0393E%27/%3E%3Ccircle%20cx%3D%2757%27%20cy%3D%2744%27%20r%3D%273%27%20fill%3D%27%23F2C230%27/%3E%3Ccircle%20cx%3D%2741%27%20cy%3D%2746%27%20r%3D%273%27%20fill%3D%27%232F9BE1%27/%3E%3Crect%20x%3D%276%27%20y%3D%2745%27%20width%3D%2718%27%20height%3D%2716%27%20fill%3D%27%23C1272D%27/%3E%3Crect%20x%3D%2713%27%20y%3D%2745%27%20width%3D%274%27%20height%3D%2716%27%20fill%3D%27%23F2C230%27/%3E%3Crect%20x%3D%2776%27%20y%3D%2749%27%20width%3D%2716%27%20height%3D%2712%27%20fill%3D%27%23D4A62A%27/%3E%3Crect%20x%3D%2782%27%20y%3D%2749%27%20width%3D%274%27%20height%3D%2712%27%20fill%3D%27%23C1272D%27/%3E%3C/svg%3E") center/contain no-repeat;}
+#natal-neve{position:fixed; inset:0; overflow:hidden; pointer-events:none; z-index:55;}
+#natal-neve i{position:absolute; top:-12px; border-radius:50%; background:#fff; box-shadow:0 0 3px #7d9bb5; opacity:.8; animation:neve linear infinite;}
+@keyframes neve{to{transform:translate(30px,105vh);}}
+}
+@media screen and (max-width:900px){.side-foot::before{display:none;}}
+@media print{#natal-neve{display:none;}}
+@media (prefers-reduced-motion:reduce){body::after{animation:none;} #natal-neve{display:none;}}
 </style>
 </head>
 <body>
@@ -4325,6 +4345,50 @@ if('serviceWorker' in navigator && /^https?:$/.test(location.protocol)){
       .catch(()=>{});
   });
 }
+</script>
+<script id="natal">
+(function(){
+  var n=document.createElement('div'); n.id='natal-neve'; n.setAttribute('aria-hidden','true');
+  for(var k=0;k<30;k++){
+    var f=document.createElement('i'), t=3+Math.random()*5, d=10+Math.random()*12;
+    f.style.cssText='left:'+Math.random()*100+'%;width:'+t+'px;height:'+t+'px;animation-duration:'+d+'s;animation-delay:-'+Math.random()*d+'s';
+    n.appendChild(f);
+  }
+  document.body.appendChild(n);
+})();
+</script>
+<script id="auto-atualiza">
+/* Recarrega quando o index.html publicado muda */
+(function(){
+  if(!/^https?:$/.test(location.protocol)) return;
+  var base=null, nova=false, ultimo=Date.now();
+  ['keydown','pointerdown','input'].forEach(function(e){ document.addEventListener(e,function(){ ultimo=Date.now(); },true); });
+  function hash(t){ var h=5381; for(var i=0;i<t.length;i++){ h=((h<<5)+h+t.charCodeAt(i))|0; } return t.length+':'+h; }
+  function aplicar(){
+    if(!nova) return;
+    var a=document.activeElement, digitando=a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName);
+    if(!digitando && Date.now()-ultimo>60000){ location.reload(); return; }
+    if(document.getElementById('aviso-versao')) return;
+    var b=document.createElement('button');
+    b.id='aviso-versao'; b.type='button'; b.textContent='Nova versão disponível. Atualizar agora';
+    b.style.cssText='position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:99999;background:#0B4D2A;color:#fff;border:0;border-radius:8px;padding:12px 18px;font-weight:700;cursor:pointer';
+    b.onclick=function(){ location.reload(); };
+    document.body.appendChild(b);
+  }
+  function verificar(){
+    if(nova){ aplicar(); return; }
+    fetch(location.pathname+'?_v='+Date.now(),{cache:'no-store'})
+      .then(function(r){ return r.ok?r.text():null; })
+      .then(function(t){
+        if(!t) return;
+        var h=hash(t);
+        if(base===null) base=h; else if(h!==base){ nova=true; aplicar(); }
+      }).catch(function(){});
+  }
+  verificar();
+  setInterval(verificar,60000);
+  document.addEventListener('visibilitychange',function(){ if(!document.hidden) verificar(); });
+})();
 </script>
 </body>
 </html>
