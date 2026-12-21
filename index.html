@@ -652,6 +652,8 @@
   .rec-lookup.erro{background:var(--danger-soft); border-color:#f0c4c4; color:var(--danger); font-weight:500;}
   .rec-lookup.aviso{background:var(--amber-soft); border-color:#ecd9a8; color:#7a5212;}
 
+</style>
+<style id="tema-natal" media="not all">
 /* ===== NATAL (para remover: apague este bloco e o script "natal") ===== */
 @media screen{
 :root{--bg:#F6F1E4; --line:#E6DCC3; --jade:#146B3A; --jade-dark:#0B4D2A; --jade-deep:#0B3D2E;}
@@ -671,6 +673,22 @@ body::after{content:""; position:fixed; top:env(safe-area-inset-top,0px); left:0
 @media screen and (max-width:900px){.side-foot::before{display:none;}}
 @media print{#natal-neve{display:none;}}
 @media (prefers-reduced-motion:reduce){body::after{animation:none;} #natal-neve{display:none;}}
+</style>
+<style id="tema-ano" media="not all">
+@media screen{
+:root{--bg:#F7F3E8; --line:#E2D9BF; --jade:#1F2A44; --jade-dark:#141B2D; --jade-deep:#0D1424;}
+.btn-primary,.btn-primary:hover{background:#D4A62A; color:#141B2D;}
+.login-card::before{background:#D4A62A;}
+.side-foot::before{content:''; display:block; height:70px; margin-bottom:8px; background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20width%3D%27100%27%20height%3D%2762%27%20viewBox%3D%270%200%20100%2062%27%3E%3Cg%20stroke%3D%27%23B8891C%27%20stroke-width%3D%272.5%27%20fill%3D%27%23F2D16B%27%3E%3Cpath%20d%3D%27M28%2010L50%2016L44%2034Q34%2040%2029%2030Z%27/%3E%3Cpath%20d%3D%27M72%2010L50%2016L56%2034Q66%2040%2071%2030Z%27/%3E%3Cpath%20fill%3D%27none%27%20d%3D%27M36%2036L30%2056M22%2054L40%2059M64%2036L70%2056M60%2059L78%2054%27/%3E%3C/g%3E%3Cg%20fill%3D%27%23D4A62A%27%3E%3Ccircle%20cx%3D%2750%27%20cy%3D%276%27%20r%3D%273%27/%3E%3Ccircle%20cx%3D%2740%27%20cy%3D%273%27%20r%3D%272%27/%3E%3Ccircle%20cx%3D%2761%27%20cy%3D%274%27%20r%3D%272%27/%3E%3C/g%3E%3C/svg%3E") center/contain no-repeat;}
+@media (max-width:900px){.side-foot::before{display:none;}}
+#ano-faixa{position:fixed; left:12px; bottom:calc(12px + env(safe-area-inset-bottom,0px)); z-index:60; pointer-events:none; background:#0D1424; color:#F2D16B; border:1px solid #D4A62A; border-radius:20px; padding:8px 14px; font:700 13px system-ui,sans-serif;}
+.ano-fx{position:fixed; width:6px; height:6px; border-radius:50%; pointer-events:none; z-index:55;}
+.ano-fogo{animation:fogo 1.6s ease-out forwards;}
+.ano-confete{top:-10px; width:8px; height:12px; border-radius:1px; animation:cai 3.5s linear forwards;}
+@keyframes fogo{to{transform:translate(var(--x),var(--y)); opacity:0;}}
+@keyframes cai{to{transform:translateY(105vh) rotate(540deg);}}
+}
+@media print{#ano-faixa,.ano-fx{display:none;}}
 </style>
 </head>
 <body>
@@ -4388,6 +4406,45 @@ if('serviceWorker' in navigator && /^https?:$/.test(location.protocol)){
   verificar();
   setInterval(verificar,60000);
   document.addEventListener('visibilitychange',function(){ if(!document.hidden) verificar(); });
+})();
+</script>
+<script id="temas">
+/* Natal até 26/12/2026; Ano Novo de 27/12/2026 a 06/01/2027; depois, visual normal */
+(function(){
+  var natal=document.getElementById('tema-natal'), ano=document.getElementById('tema-ano');
+  var cores=['#D4A62A','#F2D16B','#E0489A','#2E86C1','#22B573'], atual=null, faixa=null;
+  var calmo=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function ponto(cls,x,y,ms,extra){
+    var d=document.createElement('div'); d.className='ano-fx '+cls; d.setAttribute('aria-hidden','true');
+    d.style.cssText='left:'+x+';'+(y?'top:'+y+';':'')+'background:'+cores[Math.floor(Math.random()*cores.length)]+';'+extra;
+    document.body.appendChild(d); setTimeout(function(){ d.remove(); },ms);
+  }
+  function fogos(){
+    if(atual!=='ano'||calmo||document.hidden) return;
+    var x=10+Math.random()*80+'vw', y=8+Math.random()*35+'vh';
+    for(var i=0;i<18;i++){ var g=i*Math.PI/9; ponto('ano-fogo',x,y,1700,'--x:'+Math.cos(g)*70+'px;--y:'+Math.sin(g)*70+'px'); }
+  }
+  function confete(){
+    if(calmo) return;
+    for(var i=0;i<60;i++) ponto('ano-confete',Math.random()*100+'vw','',5000,'animation-delay:'+Math.random()+'s');
+  }
+  function contar(){
+    if(!faixa) return;
+    var f=Math.floor((new Date(2027,0,1)-new Date())/1000);
+    faixa.textContent=f>0 ? 'Feliz 2027, equipe! Faltam '+Math.floor(f/86400)+'d '+[f/3600%24,f/60%60,f%60].map(function(n){ return ('0'+Math.floor(n)).slice(-2); }).join(':') : 'Feliz 2027, equipe!';
+  }
+  function escolher(){
+    var h=new Date(), t=h<new Date(2026,11,27)?'natal':(h<new Date(2027,0,7)?'ano':'normal');
+    if(t===atual) return;
+    atual=t;
+    natal.media=t==='natal'?'all':'not all';
+    ano.media=t==='ano'?'all':'not all';
+    if(faixa){ faixa.remove(); faixa=null; }
+    if(t==='ano'){ faixa=document.createElement('div'); faixa.id='ano-faixa'; document.body.appendChild(faixa); contar(); confete(); }
+  }
+  escolher();
+  setInterval(function(){ escolher(); contar(); },1000);
+  setInterval(fogos,4000);
 })();
 </script>
 </body>
