@@ -2797,6 +2797,7 @@ function telaProducaoOperador(){
         <option value="">Todos os clientes</option>
         ${[...new Set(cacheObjetos.map(o=>((o.ficha&&o.ficha.cliente)||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR')).map(c=>`<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('')}
       </select>
+      <select id="filtro-prod-setor" onchange="renderRelatorioProducao()" title="Setor do cliente" style="display:none;"><option value="">Todos os setores</option></select>
       <select id="filtro-prod-tipodoc" onchange="renderRelatorioProducao()" title="Tipo de documento">
         <option value="">Todos os tipos de documento</option>
       </select>
@@ -2832,17 +2833,30 @@ function periodoDatasProducao(){
 function limparFiltrosProducao(){
   objProdSel = '';
   ['filtro-prod-de','filtro-prod-ate'].forEach(id=>{ const e = document.getElementById(id); if(e) e.value = ''; });
-  ['filtro-prod-operador','filtro-prod-cliente','filtro-prod-tipodoc'].forEach(id=>{ const e = document.getElementById(id); if(e) e.value = ''; });
+  ['filtro-prod-operador','filtro-prod-cliente','filtro-prod-setor','filtro-prod-tipodoc'].forEach(id=>{ const e = document.getElementById(id); if(e) e.value = ''; });
   renderRelatorioProducao();
 }
 let ultimaProducao = null, objProdSel = '';
 /* Lista de objetos (caixas) que aparecem no filtro: todos os que tiveram produção no período, do cliente e do operador escolhidos */
+/* Só aparece com um cliente escolhido: todos os setores dele ou um específico */
+function atualizarSetoresProducao(){
+  const sel = document.getElementById('filtro-prod-setor'); if(!sel) return;
+  const cli = document.getElementById('filtro-prod-cliente').value.toLowerCase(), atual = sel.value.toLowerCase(), m = new Map();
+  if(cli) cacheObjetos.forEach(o=>{
+    const t = setorObj(o);
+    if(t && ((o.ficha && o.ficha.cliente) || '').trim().toLowerCase()===cli && !m.has(t.toLowerCase())) m.set(t.toLowerCase(), t);
+  });
+  sel.innerHTML = '<option value="">Todos os setores</option>' + [...m.entries()].sort((a,b)=>a[1].localeCompare(b[1],'pt-BR'))
+    .map(([k,t])=>`<option value="${escapeHtml(t)}" ${k===atual?'selected':''}>${escapeHtml(t)}</option>`).join('');
+  sel.style.display = m.size ? '' : 'none';
+}
 function atualizarTiposProducao(){
   const sel = document.getElementById('filtro-prod-tipodoc'); if(!sel) return;
   const cli = document.getElementById('filtro-prod-cliente').value.toLowerCase(), atual = sel.value.toLowerCase(), m = new Map();
   cacheObjetos.forEach(o=>{
     const c = ((o.ficha && o.ficha.cliente) || '').trim().toLowerCase(), t = ((o.ficha && o.ficha.tipoDocumento) || '').trim();
-    if(t && (!cli || c===cli) && !m.has(t.toLowerCase())) m.set(t.toLowerCase(), t);
+    const st = (document.getElementById('filtro-prod-setor')||{}).value || '';
+    if(t && (!cli || c===cli) && (!st || setorObj(o).toLowerCase()===st.toLowerCase()) && !m.has(t.toLowerCase())) m.set(t.toLowerCase(), t);
   });
   sel.innerHTML = '<option value="">Todos os tipos de documento</option>' + [...m.entries()].sort((a,b)=>a[1].localeCompare(b[1],'pt-BR'))
     .map(([k,t])=>`<option value="${escapeHtml(t)}" ${k===atual?'selected':''}>${escapeHtml(t)}</option>`).join('');
@@ -2852,7 +2866,7 @@ function atualizarObjetosProducao(){
   const os = periodoDatasProducao() || osPorValor(document.getElementById('filtro-prod-os').value);
   const cli = document.getElementById('filtro-prod-cliente').value, mat = document.getElementById('filtro-prod-operador').value;
   const mes = document.getElementById('filtro-prod-mes').value, ano = document.getElementById('filtro-prod-ano').value;
-  const ev = eventosProducao(Object.assign({porFinalizacao:true}, os ? {de:os.ini, ate:os.fim||0} : {mes, ano}, cli ? {cliente:cli} : {}, mat ? {matricula:mat} : {}, {tipoDoc:document.getElementById('filtro-prod-tipodoc').value}));
+  const ev = eventosProducao(Object.assign({porFinalizacao:true}, os ? {de:os.ini, ate:os.fim||0} : {mes, ano}, cli ? {cliente:cli} : {}, mat ? {matricula:mat} : {}, {tipoDoc:document.getElementById('filtro-prod-tipodoc').value, setor:document.getElementById('filtro-prod-setor').value}));
   const m = new Map(); ev.forEach(x=>{ const r = m.get(x.codigo) || {n:0, cli:x.cliente}; r.n++; m.set(x.codigo, r); });
   const lista = [...m.entries()].sort((a,b)=>String(a[0]).localeCompare(String(b[0]),'pt-BR',{numeric:true}));
   if(objProdSel && !m.has(objProdSel)) objProdSel = '';
@@ -2865,11 +2879,12 @@ function dadosProducaoAtual(){
   const cli = document.getElementById('filtro-prod-cliente').value;
   const obj = objProdSel;
   const tipoDoc = document.getElementById('filtro-prod-tipodoc').value;
-  const filtrado = !!(cli || obj || tipoDoc);   /* com cliente/objeto o relatório congelado não serve: recalcula */
+  const setor = document.getElementById('filtro-prod-setor').value;
+  const filtrado = !!(cli || obj || tipoDoc || setor);   /* com cliente/objeto o relatório congelado não serve: recalcula */
   let resumo, congelado = false;
   if(false && os && os.fim && os.relatorio && !filtrado){ resumo = os.relatorio; congelado = true; }  /* relatório congelado desativado: usa sempre a contagem por caixa finalizada */
   else {
-    let ev = eventosProducao(Object.assign({porFinalizacao:true}, os ? {de:os.ini, ate:os.fim||0} : {mes, ano}, cli ? {cliente:cli} : {}, {tipoDoc}));
+    let ev = eventosProducao(Object.assign({porFinalizacao:true}, os ? {de:os.ini, ate:os.fim||0} : {mes, ano}, cli ? {cliente:cli} : {}, {tipoDoc, setor}));
     if(obj) ev = ev.filter(x=>String(x.codigo)===obj);
     resumo = resumirEventos(ev);
   }
@@ -2880,7 +2895,7 @@ function dadosProducaoAtual(){
     cacheOperadores.filter(o=>!ehContaGestor(o) && (!matFiltro || o.matricula===matFiltro) && !tem.has(o.matricula))
       .forEach(o=>linhas.push({nome:o.nome, mat:o.matricula, prep:0, cap:0, capQtd:0, ins:0, insQtd:0, idx:0, idxQtd:0, w:0, g:0, total:0}));
   }
-  return {os, resumo, congelado, linhas, matFiltro, mes, ano, cli, obj, tipoDoc};
+  return {os, resumo, congelado, linhas, matFiltro, mes, ano, cli, obj, tipoDoc, setor};
 }
 /* Caixas FINALIZADAS no período da OS/mês (independe de quando a preparação, captura etc. foram feitas),
    mais as caixas trabalhadas no período que ainda estão em aberto. Valor por caixa, não por operador. */
@@ -2892,13 +2907,14 @@ function finalizadasDoPeriodo(d){
   else if(ano && mes){ ini = new Date(ano, mes-1, 1).getTime(); fimPer = new Date(ano, mes, 1).getTime(); }
   else if(ano){ ini = new Date(ano, 0, 1).getTime(); fimPer = new Date(ano+1, 0, 1).getTime(); }
   const inPer = t => os || ano ? (t>=ini && (!fimPer || t<fimPer)) : (!mes || new Date(t).getMonth()+1===mes);
-  const ev = eventosProducao(Object.assign(os ? {de:os.ini, ate:os.fim||0} : {mes:d.mes, ano:d.ano}, d.cli ? {cliente:d.cli} : {}, {tipoDoc:d.tipoDoc}));
+  const ev = eventosProducao(Object.assign(os ? {de:os.ini, ate:os.fim||0} : {mes:d.mes, ano:d.ano}, d.cli ? {cliente:d.cli} : {}, {tipoDoc:d.tipoDoc, setor:d.setor}));
   const trabalhadas = new Set(ev.map(x=>String(x.codigo)));
   const mapa = new Map(); const R = {fin:0, img:0, idx:0, aberto:0, aguard:0};
   cacheObjetos.forEach(o=>{
     if(d.obj && String(o.codigo)!==String(d.obj)) return;
     const cli = ((o.ficha && o.ficha.cliente) || '').trim() || 'Sem cliente';
     if(d.cli && cli.toLowerCase()!==d.cli.toLowerCase()) return;
+    if(d.setor && setorObj(o).toLowerCase()!==d.setor.toLowerCase()) return;
     if(d.tipoDoc && ((o.ficha && o.ficha.tipoDocumento) || '').trim().toLowerCase()!==d.tipoDoc.toLowerCase()) return;
     const f = dataFinalizacaoCaixa(o);
     const r = mapa.get(cli) || {cli, fin:0, img:0, idx:0, aberto:0}; 
@@ -2931,6 +2947,7 @@ function renderRelatorioProducao(){
   const selOS = document.getElementById('filtro-prod-os').value;
   const temDatas = !!periodoDatasProducao();
   ['filtro-prod-mes','filtro-prod-ano'].forEach(id=>{ const e = document.getElementById(id); if(e) e.disabled = selOS!=='livre' || temDatas; });
+  atualizarSetoresProducao();
   atualizarTiposProducao();
   atualizarObjetosProducao();
   if(cacheOperadores.length===0 && !cacheOS.length){ container.innerHTML = '<div class="empty-state">Nenhum operador cadastrado.</div>'; return; }
@@ -2941,8 +2958,8 @@ function renderRelatorioProducao(){
       const ab = !d.os.fim && !d.os.datas, dia = ab ? Math.floor((Date.now()-d.os.ini)/864e5)+1 : 0;
       info.innerHTML = `<div class="obj-card" style="flex-direction:column;align-items:flex-start;gap:2px;margin-bottom:14px;">
         <div><b>${escapeHtml(d.os.nome)}</b> · <span class="pill ${ab?'pill-active':'pill-done'}">${d.os.datas?'Datas':d.os.mes?'Mês atual':ab?'OS aberta':'OS finalizada'}</span></div>
-        <div style="color:var(--muted);font-size:13px;">${d.os.datas ? 'Produção concluída no período escolhido (campos De / Até)' : fmtDataBR(d.os.ini)+' '+(ab ? '→ em andamento · dia '+dia+' de produção' : 'a '+fmtDataBR(d.os.fim-1))}${d.congelado ? ' · 🔒 relatório salvo em '+new Date(d.os.relatorio.geradoEm).toLocaleString('pt-BR') : ''}${(d.cli||d.obj||d.tipoDoc) ? ' · filtro: '+[d.cli&&'cliente '+escapeHtml(d.cli), d.tipoDoc&&'tipo '+escapeHtml(d.tipoDoc), d.obj&&'objeto '+escapeHtml(d.obj)].filter(Boolean).join(', ')+' (calculado ao vivo)' : ''}</div></div>`;
-    }else info.innerHTML = (d.cli||d.obj||d.tipoDoc) ? `<div class="hint" style="margin-bottom:12px;">Filtro: ${[d.cli&&'cliente '+escapeHtml(d.cli), d.tipoDoc&&'tipo '+escapeHtml(d.tipoDoc), d.obj&&'objeto '+escapeHtml(d.obj)].filter(Boolean).join(', ')}</div>` : '';
+        <div style="color:var(--muted);font-size:13px;">${d.os.datas ? 'Produção concluída no período escolhido (campos De / Até)' : fmtDataBR(d.os.ini)+' '+(ab ? '→ em andamento · dia '+dia+' de produção' : 'a '+fmtDataBR(d.os.fim-1))}${d.congelado ? ' · 🔒 relatório salvo em '+new Date(d.os.relatorio.geradoEm).toLocaleString('pt-BR') : ''}${(d.cli||d.obj||d.tipoDoc) ? ' · filtro: '+[d.cli&&'cliente '+escapeHtml(d.cli), d.setor&&'setor '+escapeHtml(d.setor), d.tipoDoc&&'tipo '+escapeHtml(d.tipoDoc), d.obj&&'objeto '+escapeHtml(d.obj)].filter(Boolean).join(', ')+' (calculado ao vivo)' : ''}</div></div>`;
+    }else info.innerHTML = (d.cli||d.obj||d.tipoDoc) ? `<div class="hint" style="margin-bottom:12px;">Filtro: ${[d.cli&&'cliente '+escapeHtml(d.cli), d.setor&&'setor '+escapeHtml(d.setor), d.tipoDoc&&'tipo '+escapeHtml(d.tipoDoc), d.obj&&'objeto '+escapeHtml(d.obj)].filter(Boolean).join(', ')}</div>` : '';
   }
   const T = d.linhas.reduce((a,l)=>{ a.prep+=l.prep; a.cap+=l.cap; a.capQtd+=l.capQtd; a.ins+=l.ins; a.insQtd+=l.insQtd; a.idx+=l.idx; a.idxQtd+=l.idxQtd; a.w+=l.w; a.g+=l.g; a.total+=l.total; return a; }, {prep:0,cap:0,capQtd:0,ins:0,insQtd:0,idx:0,idxQtd:0,w:0,g:0,total:0});
   container.innerHTML = `
@@ -2973,7 +2990,7 @@ function imprimirProducaoOS(){
   const logo = (document.querySelector('.brand-mark img')||{}).src || '';
   const titulo = 'Produção por operador' + (D.os ? ' — '+D.os.nome : '');
   const per0 = D.os ? (D.os.datas ? D.os.nome : fmtDataBR(D.os.ini)+' a '+(D.os.fim ? fmtDataBR(D.os.fim-1) : 'em andamento')) : ((D.mes?NOMES_MES[D.mes-1]:'Todos os meses')+' / '+(D.ano||'todos os anos'));
-  const per = per0 + (D.cli ? ' · '+D.cli : '') + (D.tipoDoc ? ' · '+D.tipoDoc : '') + (D.obj ? ' · objeto '+D.obj : '');
+  const per = per0 + (D.cli ? ' · '+D.cli : '') + (D.setor ? ' · '+D.setor : '') + (D.tipoDoc ? ' · '+D.tipoDoc : '') + (D.obj ? ' · objeto '+D.obj : '');
   const t = D.resumo.totais;
   const stats = rpStats([[t.caixas,'Caixas trabalhadas'],[t.etapas,'Etapas concluídas'],[t.capQtd,'Imagens capturadas'],[t.insQtd,'Imagens inspecionadas'],[t.idxQtd,'Conjuntos indexados'],[fmtMs(t.w),'Tempo útil'],[fmtMs(t.g),'Tempo perdido']]);
   const tabOps = `<div class="fx-sec">Produção por operador</div><div class="rp-wrap"><table class="rp-table">
@@ -3895,6 +3912,7 @@ function eventosProducao(f){
     const cli = ((o.ficha && o.ficha.cliente) || '').trim();
     if(f.cliente && cli.toLowerCase() !== f.cliente.toLowerCase()) return;
     if(f.codigo && o.codigo !== f.codigo) return;
+    if(f.setor && setorObj(o).toLowerCase() !== f.setor.toLowerCase()) return;
     const tdoc = ((o.ficha && o.ficha.tipoDocumento) || '').trim();
     if(f.tipoDoc && tdoc.toLowerCase() !== f.tipoDoc.toLowerCase()) return;
     /* porFinalizacao: a caixa inteira (todas as etapas, mesmo as de meses anteriores) entra no período em que ela foi FINALIZADA.
