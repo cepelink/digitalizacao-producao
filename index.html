@@ -4061,8 +4061,8 @@ function relatorioHTML(cfg){
     }
   }else if(cfg.tipo==='setor'){
     const et = ETAPAS_REL.find(e=>e.k===cfg.etapa);
-    titulo = 'Relatório de produção por setor';
-    sub = et ? 'Setor: '+et.nome : 'Todos os setores — comparativo';
+    titulo = 'Relatório de produção por etapa';
+    sub = et ? 'Etapa: '+et.nome : 'Todas as etapas — comparativo';
     if(!ev.length) corpo = vazio;
     else if(et){
       const temQ = !!et.q, qlab = rpLabelQtd(et.k);
@@ -4085,8 +4085,8 @@ function relatorioHTML(cfg){
                 qtd:lista.reduce((a,x)=>a+(x.qtd||0),0), media:mediaMs(lista), w:lista.reduce((a,x)=>a+x.w,0), g:lista.reduce((a,x)=>a+(x.g||0),0)};
       });
       corpo = rpStats([[tot.total,'Etapas concluídas'],[tot.nCaixas,'Caixas trabalhadas'],[tot.capQtd,'Imagens capturadas'],[tot.insQtd,'Imagens inspecionadas'],[tot.idxQtd,'Conjuntos indexados'],[tot.trtQtd,'Imagens tratadas'],[fmtMs(tot.w),'Tempo útil'],[fmtMs(tot.g),'Tempo perdido']])
-      + `<div class="fx-sec">Comparativo entre setores</div><div class="rp-wrap"><table class="rp-table">
-        <thead><tr><th>Setor</th><th>Etapas concluídas</th><th>Caixas</th><th>Operadores</th><th>Quantidade</th><th>Tempo útil</th><th>Tempo médio</th><th>Tempo perdido</th></tr></thead>
+      + `<div class="fx-sec">Comparativo entre etapas</div><div class="rp-wrap"><table class="rp-table">
+        <thead><tr><th>Etapa</th><th>Etapas concluídas</th><th>Caixas</th><th>Operadores</th><th>Quantidade</th><th>Tempo útil</th><th>Tempo médio</th><th>Tempo perdido</th></tr></thead>
         <tbody>${linhas.map(l=>`<tr><td><b>${l.e.nome}</b></td><td>${l.n}</td><td>${l.caixas}</td><td>${l.ops}</td><td>${l.e.q ? l.qtd+' '+l.e.ql : '—'}</td><td>${fmtMs(l.w)}</td><td>${fmtMs(l.media)}</td><td>${fmtMs(l.g)}</td></tr>`).join('')}</tbody></table></div>`;
     }
   }else if(cfg.tipo==='objeto'){
@@ -4144,11 +4144,16 @@ function relatorioHTML(cfg){
         <tbody>${porCli.map(x=>`<tr><td><b>${escapeHtml(x.c)}</b></td><td>${x.r.nCaixas}</td><td>${x.r.prep}</td><td>${x.r.capQtd}</td><td>${x.r.insQtd}</td><td>${x.r.idxQtd}</td><td>${fmtMs(x.r.w)}</td><td>${fmtMs(x.r.g)}</td><td><b>${x.r.total}</b></td></tr>`).join('')}</tbody></table></div>`;
     }
   }
+  const extras = [];
+  if(cfg.cliente && cfg.tipo!=='cliente') extras.push('Cliente: '+cfg.cliente);
+  if(cfg.setor) extras.push('Setor: '+cfg.setor);
+  if(cfg.etapa && cfg.tipo!=='setor') extras.push('Etapa: '+ETAPAS_REL.find(e=>e.k===cfg.etapa).nome);
   if(cfg.grupo){
     titulo += ' — ' + NOMES_GRUPO[cfg.grupo];
     const quem = cfg.grupo==='historico' ? 'Operadores de Tratamento' : 'Operadores de Produção';
     sub = sub==='Todos os operadores' ? quem : sub + ' · ' + quem;
   }
+  if(extras.length) sub += ' · ' + extras.join(' · ');
   return `
   <div class="fx-bar no-print">
     <span class="fx-bar-t">${titulo}</span>
@@ -4171,7 +4176,7 @@ function abrirOpcoesRelatorio(){
   const anos = anosDisponiveis();
   const val = id=>{ const e = document.getElementById(id); return e ? e.value : ''; };
   const opSel = val('filtro-prod-operador'), mesSel = val('filtro-prod-mes'), anoSel = val('filtro-prod-ano');
-  const clientes = clientesConhecidos();
+  const clientes = clientesConhecidos(), cliSel = val('filtro-prod-cliente'), setorSel = val('filtro-prod-setor');
   document.getElementById('modal-root').innerHTML = `
     <div class="modal-overlay" onclick="if(event.target===this) fecharModal()">
       <div class="modal" style="max-width:480px;">
@@ -4182,7 +4187,7 @@ function abrirOpcoesRelatorio(){
           <option value="geral">Geral — todo o grupo</option>
           <option value="individual" ${opSel?'selected':''}>Individual — um operador</option>
           <option value="cliente">Por cliente</option>
-          <option value="setor">Por setor (etapa)</option>
+          <option value="setor">Por etapa</option>
           <option value="objeto">Por objeto (caixa)</option>
         </select>
         <div id="rel-box-grupo" class="${opSel?'hidden':''}">
@@ -4197,14 +4202,17 @@ function abrirOpcoesRelatorio(){
           <label>Operador</label>
           <select id="rel-op">${cacheOperadores.filter(o=>!ehContaGestor(o)).map(o=>`<option value="${escapeHtml(o.matricula)}" ${o.matricula===opSel?'selected':''}>${escapeHtml(o.nome)} — ${escapeHtml(o.matricula)}</option>`).join('')}</select>
         </div>
-        <div id="rel-box-cli" class="hidden">
+        <div id="rel-box-cli">
           <label>Cliente</label>
-          ${clientes.length ? `<select id="rel-cli">${clientes.map(c=>`<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('')}</select>`
-            : `<div class="hint">Nenhum cliente informado ainda. Preencha o campo <b>Cliente</b> na ficha de digitalização das caixas.</div><select id="rel-cli" class="hidden"></select>`}
+          <select id="rel-cli" onchange="relAtualizarSetores()"><option value="">Todos os clientes</option>${clientes.map(c=>`<option value="${escapeHtml(c)}" ${c===cliSel?'selected':''}>${escapeHtml(c)}</option>`).join('')}</select>
         </div>
-        <div id="rel-box-setor" class="hidden">
-          <label>Setor</label>
-          <select id="rel-setor"><option value="">Todos os setores (comparativo)</option>${ETAPAS_REL.map(e=>`<option value="${e.k}">${e.nome}</option>`).join('')}</select>
+        <div id="rel-box-setor">
+          <label>Setor do cliente</label>
+          <select id="rel-setor-cli"></select>
+        </div>
+        <div id="rel-box-etapa">
+          <label>Etapa</label>
+          <select id="rel-setor"><option value="">Todas as etapas</option>${ETAPAS_REL.map(e=>`<option value="${e.k}">${e.nome}</option>`).join('')}</select>
         </div>
         <div id="rel-box-obj" class="hidden">
           <label>Código da caixa</label>
@@ -4223,13 +4231,24 @@ function abrirOpcoesRelatorio(){
         </div>
       </div>
     </div>`;
+  relAtualizarSetores(setorSel);
+}
+/* Setores disponíveis: do cliente escolhido, ou todos quando for "Todos os clientes" */
+function relAtualizarSetores(inicial){
+  const sel = document.getElementById('rel-setor-cli'); if(!sel) return;
+  const cli = document.getElementById('rel-cli').value.toLowerCase(), atual = String(inicial || sel.value).toLowerCase(), m = new Map();
+  cacheObjetos.forEach(o=>{
+    const t = setorObj(o);
+    if(t && (!cli || ((o.ficha && o.ficha.cliente) || '').trim().toLowerCase()===cli) && !m.has(t.toLowerCase())) m.set(t.toLowerCase(), t);
+  });
+  sel.innerHTML = '<option value="">Todos os setores</option>' + [...m.entries()].sort((a,b)=>a[1].localeCompare(b[1],'pt-BR'))
+    .map(([k,t])=>`<option value="${escapeHtml(t)}" ${k===atual?'selected':''}>${escapeHtml(t)}</option>`).join('');
 }
 function relAtualizarCampos(){
   const t = document.getElementById('rel-tipo').value;
   document.getElementById('rel-box-grupo').classList.toggle('hidden', t==='individual' || t==='objeto');
   document.getElementById('rel-box-op').classList.toggle('hidden', t!=='individual');
-  document.getElementById('rel-box-cli').classList.toggle('hidden', t!=='cliente');
-  document.getElementById('rel-box-setor').classList.toggle('hidden', t!=='setor');
+  ['rel-box-cli','rel-box-setor','rel-box-etapa'].forEach(id=>document.getElementById(id).classList.toggle('hidden', t==='objeto'));
   document.getElementById('rel-box-obj').classList.toggle('hidden', t!=='objeto');
   document.getElementById('rel-box-per').classList.toggle('hidden', t==='objeto');
 }
@@ -4238,8 +4257,12 @@ async function gerarRelatorio(){
   const cfg = {tipo, mes:document.getElementById('rel-mes').value, ano:document.getElementById('rel-ano').value, matricula:'', cliente:'', etapa:'', codigo:''};
   const errEl = document.getElementById('rel-err');
   if(tipo==='individual'){ cfg.matricula = (document.getElementById('rel-op')||{}).value || ''; if(!cfg.matricula){ errEl.textContent = 'Escolha um operador.'; return; } }
-  if(tipo==='cliente'){ cfg.cliente = (document.getElementById('rel-cli')||{}).value || ''; if(!cfg.cliente){ errEl.textContent = 'Nenhum cliente disponível. Informe o cliente na ficha das caixas.'; return; } }
-  if(tipo==='setor') cfg.etapa = (document.getElementById('rel-setor')||{}).value || '';
+  if(tipo!=='objeto'){
+    cfg.cliente = document.getElementById('rel-cli').value;
+    cfg.setor = document.getElementById('rel-setor-cli').value;
+    cfg.etapa = document.getElementById('rel-setor').value;
+  }
+  if(tipo==='cliente' && !cfg.cliente){ errEl.textContent = 'Escolha um cliente.'; return; }
   if(tipo==='objeto'){
     cfg.codigo = ((document.getElementById('rel-obj')||{}).value || '').trim(); cfg.mes = ''; cfg.ano = '';
     if(!cfg.codigo){ errEl.textContent = 'Informe o código da caixa.'; return; }
