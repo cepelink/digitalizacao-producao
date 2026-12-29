@@ -2330,6 +2330,7 @@ function lotesRapidos(){
   return lista.sort((a,b)=>new Date(b.d.fim) - new Date(a.d.fim));
 }
 function blocoAlertasRapidos(){
+  if(usuarioAtual && usuarioAtual.sub) return ''; // sub-gestor não vê nem libera
   const itens = lotesRapidos();
   if(!itens.length) return '';
   return `<div class="alerta-rapido">
@@ -2347,6 +2348,7 @@ function blocoAlertasRapidos(){
   </div>`;
 }
 async function marcarAlertaConferido(codigo, campo){
+  if(usuarioAtual && usuarioAtual.sub) return;
   await carregarObjetos();
   const o = cacheObjetos.find(x=>x.codigo===codigo);
   if(!o || !o[campo]) return;
