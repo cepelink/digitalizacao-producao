@@ -4642,7 +4642,7 @@ function listaODS(){
   const l = cacheODS.filter(o=>[o.numero,o.nome,o.cliente,o.tipoDoc,o.setor].join(' ').toLowerCase().includes(q)).reverse();
   if(!l.length) return `<div class="empty-state">${cacheODS.length ? 'Nenhuma OS encontrada.' : 'Nenhuma ordem de serviço cadastrada.'}</div>`;
   return `<div class="table-wrap"><table class="resp"><thead><tr><th>Nº</th><th>Nome</th><th>Cliente</th><th>Documento</th><th>Entrada</th><th>Entrega</th><th></th></tr></thead><tbody>${l.map(o=>`
-    <tr onclick="verODS('${o.id}')"><td data-label="Nº" class="mono">${escapeHtml(o.numero)}</td><td data-label="Nome">${escapeHtml(o.nome||'')}</td><td data-label="Cliente">${escapeHtml(o.cliente)}</td><td data-label="Documento">${escapeHtml(o.tipoDoc||'')}</td><td data-label="Entrada">${odsData(o.entrada)}</td><td data-label="Entrega">${odsData(o.entrega)}</td>
+    <tr onclick="verODS('${o.id}')"><td data-label="Nº" class="mono">${escapeHtml(o.numero)}${o.assinatura ? ' <span title="Assinada">✍️</span>' : ''}</td><td data-label="Nome">${escapeHtml(o.nome||'')}</td><td data-label="Cliente">${escapeHtml(o.cliente)}</td><td data-label="Documento">${escapeHtml(o.tipoDoc||'')}</td><td data-label="Entrada">${odsData(o.entrada)}</td><td data-label="Entrega">${odsData(o.entrega)}</td>
     <td data-label=""><button class="btn btn-outline btn-sm" onclick="event.stopPropagation(); verODS('${o.id}')">Consultar</button>
     ${ehAdmin() ? `<button class="btn btn-ghost btn-sm" onclick="event.stopPropagation(); abrirFormODS('${o.id}')">Editar</button>
     <button class="btn btn-danger btn-sm" onclick="event.stopPropagation(); excluirODS('${o.id}')">Excluir</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`;
@@ -4652,14 +4652,21 @@ function proximoNumeroODS(){
   const n = Math.max(0, ...cacheODS.map(o=>{ const m = String(o.numero).match(/^\d+\.(\d+)\.(\d{4})$/); return m && +m[2]===ano ? +m[1] : 0; }));
   return '01.' + String(n+1).padStart(3,'0') + '.' + ano;
 }
+function mascaraTel(v){
+  const d = v.replace(/\D/g,'').slice(0,11);
+  if(d.length<3) return d ? '('+d : '';
+  const n = d.slice(2), c = d.length>10 ? 5 : 4;
+  return '('+d.slice(0,2)+') ' + (n.length>c ? n.slice(0,c)+'-'+n.slice(c) : n);
+}
 function abrirFormODS(id){
   if(!ehAdmin()) return;
+  if(cacheODS.some(x=>x.id===id && x.assinatura) && !confirm('Esta OS está assinada. Se você salvar alterações, a assinatura será removida. Continuar?')) return;
   const o = cacheODS.find(x=>x.id===id) || {numero:proximoNumeroODS(), indexacao:'Nome\nMatrícula\nCPF\nData de admissão'};
   odsEditando = id || null;
   const area = (k,r)=>`<label>${r}</label><textarea id="ods-${k}" rows="4">${escapeHtml(o[k]||'')}</textarea>`;
   document.getElementById('modal-root').innerHTML = `<div class="modal-overlay"><div class="modal ods-modal">
     <h3>${id ? 'Editar' : 'Nova'} ordem de serviço</h3>
-    <div class="form-grid">${ODS_CAMPOS.map(([k,r,t])=>`<div><label>${r}</label><input id="ods-${k}" type="${t||'text'}" value="${escapeHtml(o[k]||'')}" autocomplete="off"></div>`).join('')}</div>
+    <div class="form-grid">${ODS_CAMPOS.map(([k,r,t])=>`<div><label>${r}</label><input id="ods-${k}" type="${t||'text'}" value="${escapeHtml(o[k]||'')}" autocomplete="off" ${k==='telefone' ? 'inputmode="numeric" placeholder="(81) 90000-0000" oninput="this.value=mascaraTel(this.value)"' : ''}></div>`).join('')}</div>
     ${ODS_GRUPOS.map(([k,r,ops])=>`<div class="section-title">${r}</div><div class="ods-checks">${ops.map(x=>`<label><input type="checkbox" name="ods-${k}" value="${x}" ${(o[k]||[]).includes(x)?'checked':''}> ${x}</label>`).join('')}</div>`).join('')}
     ${area('indexacao','Indexação (um campo por linha)')}${area('obs','Observação')}
     <div class="err" id="ods-err"></div>
@@ -4677,7 +4684,7 @@ async function salvarODS(){
   if(cacheODS.some(x=>x.numero===o.numero && x.id!==odsEditando)) return erro('Já existe uma OS com esse número.');
   const i = cacheODS.findIndex(x=>x.id===odsEditando);
   const lista = cacheODS.slice(), quem = usuarioAtual.nome, agora = nowISO();
-  if(i>=0) lista[i] = {...lista[i], ...o, editadoPor:quem, editadoEm:agora};
+  if(i>=0) lista[i] = {...lista[i], ...o, editadoPor:quem, editadoEm:agora, assinatura:null};
   else lista.push({...o, id:'ods'+Date.now(), criadoPor:quem, criadoEm:agora});
   try{ await Armazenar.set('ordens_servico', JSON.stringify(lista)); }
   catch(e){ return erro('Não foi possível salvar. Tente novamente.'); }
@@ -4695,6 +4702,31 @@ async function excluirODS(id){
   cacheODS = lista; mostrarToast('OS excluída.');
   renderMainGestor();
 }
+async function assinarODS(id){
+  if(!ehAdmin()) return;
+  const erro = t => document.getElementById('ods-err-ass').textContent = t;
+  const senha = document.getElementById('ods-senha').value;
+  if(!senha) return erro('Digite sua senha.');
+  const visto = JSON.stringify(cacheODS.find(x=>x.id===id));
+  let ok = false;
+  if(usuarioAtual.admin) ok = await conferirAdmin(senha);
+  else{
+    await carregarOperadores();
+    const u = cacheOperadores.find(x=>x.login===usuarioAtual.login && x.ativo!==false && x.perfil==='gestor');
+    ok = !!u && await conferirSenha(u, senha);
+  }
+  if(!ok) return erro('Senha incorreta.');
+  if(!await carregarODS()) return erro('Sem conexão. Tente novamente.');
+  const o = cacheODS.find(x=>x.id===id);
+  if(!o || JSON.stringify(o)!==visto) return erro('A OS foi alterada. Feche e abra de novo antes de assinar.');
+  const em = nowISO(), nome = usuarioAtual.nome;
+  const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(visto + nome + em));
+  const codigo = [...new Uint8Array(bytes)].slice(0,8).map(b=>b.toString(16).padStart(2,'0')).join('').toUpperCase();
+  o.assinatura = {nome, perfil: usuarioAtual.admin ? 'Administrador' : 'Gestor', em, codigo};
+  try{ await Armazenar.set('ordens_servico', JSON.stringify(cacheODS)); }
+  catch(e){ delete o.assinatura; return erro('Não foi possível salvar. Tente novamente.'); }
+  mostrarToast('OS assinada.'); verODS(id); renderMainGestor();
+}
 function verODS(id){
   const o = cacheODS.find(x=>x.id===id); if(!o) return;
   const e = v => escapeHtml(v||'');
@@ -4707,11 +4739,13 @@ function verODS(id){
   const root = document.getElementById('ficha-root');
   root.innerHTML = `<div class="no-print" style="display:flex; gap:10px; justify-content:center; padding:14px;">
       <button class="btn btn-outline" onclick="fecharFicha()">Fechar</button><button class="btn btn-ghost" onclick="window.print()">🖨️ Imprimir / PDF</button></div>
+    ${ehAdmin() && !o.assinatura ? `<div class="no-print" style="display:flex; flex-wrap:wrap; gap:10px; justify-content:center; align-items:center; padding:0 14px 14px;">
+      <input id="ods-senha" type="password" autocomplete="off" placeholder="Sua senha" style="width:220px;"><button class="btn btn-outline" onclick="assinarODS('${o.id}')">✍️ Assinar</button><span class="err" id="ods-err-ass"></span></div>` : ''}
     <div class="ods-folha"><div class="ods-topo">${logo ? `<img src="${logo.src}" alt="CEPE">` : '<b>CEPE</b>'}<div><h2 style="margin:0;">ORDEM DE SERVIÇO</h2><b>Nº ${e(o.numero)}</b>${o.nome ? '<br>'+e(o.nome) : ''}</div></div>
     ${tab(par(['Cliente / Empresa',e(o.cliente)],['Data de entrada',odsData(o.entrada)]) + par(['Tipo de documento',e(o.tipoDoc)+(o.qtd?' — Qtd.: '+e(o.qtd):'')],['Data de entrega',odsData(o.entrega)]) + par(['Setor',e(o.setor)],['Telefone',e(o.telefone)]) + par(['Responsável',e(o.responsavel)],['E-mail',e(o.email)]))}
     ${tab(grupo('servico'))}${tab(grupo('formato'))}${tab(grupo('drive')+grupo('arquivo'))}${tab(grupo('dpi')+grupo('cores')+grupo('ext'))}
     ${tab(`<tr><th>Indexação</th></tr><tr><td>${e(o.indexacao)||'&nbsp;'}</td></tr><tr><th>Observação</th></tr><tr><td style="height:60px;">${e(o.obs)}</td></tr>`)}
-    <div class="ods-assina">Responsável</div></div>`;
+    ${o.assinatura ? `<div style="margin-top:24px; border:1.5px solid #045C3E; padding:10px 14px;"><b>Assinado eletronicamente por ${e(o.assinatura.nome)}</b> (${e(o.assinatura.perfil)})<br>Em ${new Date(o.assinatura.em).toLocaleString('pt-BR')}<br>Código de conferência: <span class="mono">${e(o.assinatura.codigo)}</span></div>` : '<div class="ods-assina">Responsável</div>'}</div>`;
   root.classList.add('aberta');
   document.body.classList.add('imprimindo-ficha'); document.body.style.overflow = 'hidden';
 }
