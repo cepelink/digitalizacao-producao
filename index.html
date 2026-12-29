@@ -238,6 +238,8 @@
   .modal-actions .btn{flex:1;}
 
   /* Gestor */
+body.sub-gestor #main-gestor button[onclick^="abrirOpcoesRelatorio"],
+body.sub-gestor #main-gestor button[onclick^="abrirRelatorioMensal"]{display:none !important;}
   #tela-gestor .main{padding:28px 34px;}
   .g-tabs{display:flex; gap:6px; margin-bottom:24px; border-bottom:1.5px solid var(--line);}
   .g-tab{
@@ -2101,6 +2103,7 @@ async function abrirTelaGestor(){
   document.getElementById('tela-operador').classList.add('hidden');
   document.getElementById('tela-gestor').classList.remove('hidden');
   const adm = ehAdmin();
+  document.body.classList.toggle('sub-gestor', !!usuarioAtual.sub);
   document.querySelectorAll('#tela-gestor .navlink[data-gtab]').forEach(b=>{
     b.style.display = usuarioAtual.sub && !ABAS_SUBGESTOR.includes(b.dataset.gtab) ? 'none' : '';
   });
@@ -2135,7 +2138,7 @@ async function renderMainGestor(){
   await carregarObjetos();
   await carregarOperadores();
   if(abaAtualGestor==='painel') main.innerHTML = await telaPainelGestor();
-  else if(abaAtualGestor==='dashboard'){ main.innerHTML = telaDashboardGestor(); document.getElementById('iframe-dash').srcdoc = DASHBOARD_HTML; }
+  else if(abaAtualGestor==='dashboard'){ main.innerHTML = telaDashboardGestor(); document.getElementById('iframe-dash').srcdoc = DASHBOARD_HTML + (usuarioAtual.sub ? '<style>[data-a="imprimir"],[data-a="osrel"]{display:none !important}</style>' : ''); }
   else if(abaAtualGestor==='producao'){ await carregarOS(); main.innerHTML = telaProducaoOperador(); }
   else if(abaAtualGestor==='extra') main.innerHTML = telaExtraGestor();
   else if(abaAtualGestor==='afast') main.innerHTML = telaAfastGestor();
@@ -4164,6 +4167,7 @@ function relatorioHTML(cfg){
   </div></div>`;
 }
 function abrirOpcoesRelatorio(){
+  if(usuarioAtual && usuarioAtual.sub) return;
   const anos = anosDisponiveis();
   const val = id=>{ const e = document.getElementById(id); return e ? e.value : ''; };
   const opSel = val('filtro-prod-operador'), mesSel = val('filtro-prod-mes'), anoSel = val('filtro-prod-ano');
@@ -4401,6 +4405,7 @@ function relatorioMensalHTML(cfg){
   </div></div>`;
 }
 function abrirRelatorioMensal(){
+  if(usuarioAtual && usuarioAtual.sub) return;
   const clientes = clientesConhecidos(), tipos = tiposDocumentoConhecidos(), anos = anosDisponiveis();
   const hoje = new Date(), mesAtual = hoje.getMonth()+1, anoAtual = hoje.getFullYear();
   document.getElementById('modal-root').innerHTML = `
