@@ -886,7 +886,7 @@ const ETAPA_TRAT = {k:'tratamento', nome:'Tratamento'};
 const ETAPAS_TRATAMENTO_USER = ['captura','inspecao','tratamento'];
 const PERFIL_NOMES = {operador:'Operador de Produção', operador_tratamento:'Operador de Tratamento', gestor:'Gestor', gestor_consulta:'Sub-gestor'};
 const ehPerfilGestor = p => p==='gestor' || p==='gestor_consulta';
-const ABAS_SUBGESTOR = ['painel','dashboard','afast'];
+const ABAS_SUBGESTOR = ['dashboard','afast'];
 function nomePerfil(o){ return PERFIL_NOMES[o && o.perfil] || PERFIL_NOMES.operador; }
 function normalizarPerfil(v){ return (ehPerfilGestor(v) || v==='operador_tratamento') ? v : 'operador'; }
 function ehOpTratamento(mat){
@@ -2128,10 +2128,11 @@ async function abrirTelaGestor(){
   document.getElementById('nav-g-config').style.display = adm ? '' : 'none';
   document.getElementById('g-side-user').innerHTML = usuarioAtual.admin
     ? '<b>Administrador</b>Acesso total e cadastro de usuários'
-    : `<b>${escapeHtml(usuarioAtual.nome)}</b>${usuarioAtual.sub ? 'Sub-gestor · painel, dashboard, afastamentos' : 'Gestor · acesso total e cadastro de usuários'}`;
+    : `<b>${escapeHtml(usuarioAtual.nome)}</b>${usuarioAtual.sub ? 'Sub-gestor · dashboard, afastamentos/atrasos' : 'Gestor · acesso total e cadastro de usuários'}`;
   await carregarObjetos();
   await carregarOperadores();
-  irParaAbaGestor('painel');
+  document.getElementById('main-gestor').innerHTML = ''; /* não reaproveitar o dashboard do usuário anterior */
+  irParaAbaGestor(usuarioAtual.sub ? 'dashboard' : 'painel');
 }
 function irParaAbaGestor(aba){
   abaAtualGestor = aba;
@@ -2148,7 +2149,7 @@ function telaDashboardGestor(){
 }
 async function renderMainGestor(){
   if((abaAtualGestor==='operadores' || abaAtualGestor==='config') && !ehAdmin()) abaAtualGestor = 'painel';
-  if(usuarioAtual && usuarioAtual.sub && !ABAS_SUBGESTOR.includes(abaAtualGestor)) abaAtualGestor = 'painel';
+  if(usuarioAtual && usuarioAtual.sub && !ABAS_SUBGESTOR.includes(abaAtualGestor)) abaAtualGestor = 'dashboard';
   const main = document.getElementById('main-gestor');
   /* o dashboard cuida da própria atualização: não recarregar o quadro a cada mudança do banco */
   if(abaAtualGestor==='dashboard' && main.querySelector('#iframe-dash')) return;
