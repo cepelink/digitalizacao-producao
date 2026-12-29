@@ -4027,6 +4027,16 @@ function rpTabelaOperadores(ev){
   }).join('');
   return blocos || '<div class="rp-vazio">Nenhum registro de produção para os filtros escolhidos.</div>';
 }
+/* Tempo gasto = relógio corrido do início ao término de cada etapa (inclui almoço, noite e fim de semana) */
+const msGasto = lista => lista.reduce((a,x)=>a+(x.inicio && x.fim ? Math.max(0, new Date(x.fim)-new Date(x.inicio)) : 0), 0);
+const setorDaCaixa = cod => setorObj(cacheObjetos.find(o=>o.codigo===cod) || {}) || '—';
+function rpTabelaObjetos(ev){
+  const linhas = Array.from(agrupar(ev, x=>x.codigo).entries()).sort((a,b)=>String(a[0]).localeCompare(String(b[0]),'pt-BR',{numeric:true}));
+  return `<div class="fx-sec">Objetos (caixas)</div><div class="rp-wrap"><table class="rp-table">
+    <thead><tr><th>Caixa</th><th>Cliente</th><th>Setor do cliente</th><th>Etapas</th><th>Tempo gasto</th><th>Tempo útil</th></tr></thead>
+    <tbody>${linhas.map(([cod,l])=>`<tr><td class="mono"><b>${escapeHtml(cod)}</b></td><td>${escapeHtml(l[0].cliente||'—')}</td><td>${escapeHtml(setorDaCaixa(cod))}</td><td>${l.length}</td><td>${fmtMs(msGasto(l))}</td><td>${fmtMs(l.reduce((a,x)=>a+x.w,0))}</td></tr>`).join('')}</tbody>
+    <tfoot><tr><td>Total (${linhas.length})</td><td></td><td></td><td>${ev.length}</td><td>${fmtMs(msGasto(ev))}</td><td>${fmtMs(ev.reduce((a,x)=>a+x.w,0))}</td></tr></tfoot></table></div>`;
+}
 const NOMES_GRUPO = {producao:'Produção', historico:'Histórico'};
 /* "Os dois, separados": um relatório completo de Produção e outro de Histórico, cada um com seus totais, em páginas diferentes */
 function relatorioSeparadoHTML(cfg){
@@ -4103,8 +4113,8 @@ function relatorioHTML(cfg){
     const dh = iso=> iso ? fmtDataCurta(iso)+' '+fmtHoraCurta(iso) : '—';
     corpo = rpStats([[o.status && INFO_STATUS[o.status] ? INFO_STATUS[o.status].label : '—','Situação atual'],[concl.length,'Etapas concluídas'],[soma('captura'),'Imagens capturadas'],[soma('inspecao'),'Imagens inspecionadas'],[soma('indexacao'),'Conjuntos indexados']])
     + `<div class="fx-sec">Identificação</div><div class="rp-wrap"><table class="rp-table">
-        <thead><tr><th>Cliente</th><th>Tipo de documento</th><th>Descrição</th><th>Recebida em</th><th>Tempo útil total</th></tr></thead>
-        <tbody><tr><td>${escapeHtml(cli||'—')}</td><td>${escapeHtml(fc.tipoDocumento||'—')}</td><td>${escapeHtml(fc.descricao||'—')}</td><td>${dh(o.criadoEm)}</td><td>${concl.length ? fmtMs(msTotal) : '—'}</td></tr></tbody></table></div>
+        <thead><tr><th>Cliente</th><th>Setor do cliente</th><th>Tipo de documento</th><th>Descrição</th><th>Recebida em</th><th>Tempo gasto total</th><th>Tempo útil total</th></tr></thead>
+        <tbody><tr><td>${escapeHtml(cli||'—')}</td><td>${escapeHtml(setorObj(o)||'—')}</td><td>${escapeHtml(fc.tipoDocumento||'—')}</td><td>${escapeHtml(fc.descricao||'—')}</td><td>${dh(o.criadoEm)}</td><td>${concl.length ? fmtMs(msGasto(concl.map(x=>x.d))) : '—'}</td><td>${concl.length ? fmtMs(msTotal) : '—'}</td></tr></tbody></table></div>
       <div class="fx-sec">Etapas</div>`
     + (linhas.length ? `<div class="rp-wrap"><table class="rp-table">
         <thead><tr><th>Etapa</th><th>Operador</th><th>Início</th><th>Término</th><th>Tempo útil</th><th>Perdido antes</th><th>Quantidade</th><th>Replace</th><th>Situação</th><th>Observação</th></tr></thead>
@@ -4121,14 +4131,14 @@ function relatorioHTML(cfg){
         const o = cacheObjetos.find(x=>x.codigo===cod) || {};
         const r = somarEventos(lista);
         const ultima = lista.reduce((m,x)=> !m || new Date(x.fim)>new Date(m) ? x.fim : m, null);
-        return {cod, o, r, ultima};
+        return {cod, o, r, ultima, gasto:msGasto(lista)};
       }).sort((a,b)=>new Date(a.ultima)-new Date(b.ultima));
       corpo = rpStats([[tot.nCaixas,'Caixas'],[tot.total,'Etapas concluídas'],[tot.capQtd,'Imagens capturadas'],[tot.insQtd,'Imagens inspecionadas'],[tot.idxQtd,'Conjuntos indexados'],[tot.trtQtd,'Imagens tratadas'],[fmtMs(tot.w),'Tempo útil'],[fmtMs(tot.g),'Tempo perdido']])
       + `<div class="fx-sec">Caixas</div><div class="rp-wrap"><table class="rp-table">
-        <thead><tr><th>Caixa</th><th>Situação</th><th>Recebida em</th><th>Imagens capt.</th><th>Imagens insp.</th><th>Conjuntos</th><th>Etapas</th><th>Tempo útil</th><th>Tempo perdido</th><th>Última etapa</th></tr></thead>
-        <tbody>${porCaixa.map(c=>`<tr><td class="mono"><b>${escapeHtml(c.cod)}</b></td><td>${c.o.status && INFO_STATUS[c.o.status] ? INFO_STATUS[c.o.status].label : '—'}</td><td>${fmtDataCurta(c.o.criadoEm)}</td>
-          <td>${c.r.capQtd}</td><td>${c.r.insQtd}</td><td>${c.r.idxQtd}</td><td>${c.r.total}</td><td>${fmtMs(c.r.w)}</td><td>${fmtMs(c.r.g)}</td><td>${fmtDataCurta(c.ultima)} ${fmtHoraCurta(c.ultima)}</td></tr>`).join('')}</tbody>
-        <tfoot><tr><td>Total (${tot.nCaixas})</td><td></td><td></td><td>${tot.capQtd}</td><td>${tot.insQtd}</td><td>${tot.idxQtd}</td><td>${tot.total}</td><td>${fmtMs(tot.w)}</td><td>${fmtMs(tot.g)}</td><td></td></tr></tfoot></table></div>
+        <thead><tr><th>Caixa</th><th>Setor do cliente</th><th>Situação</th><th>Recebida em</th><th>Imagens capt.</th><th>Imagens insp.</th><th>Conjuntos</th><th>Etapas</th><th>Tempo gasto</th><th>Tempo útil</th><th>Tempo perdido</th><th>Última etapa</th></tr></thead>
+        <tbody>${porCaixa.map(c=>`<tr><td class="mono"><b>${escapeHtml(c.cod)}</b></td><td>${escapeHtml(setorDaCaixa(c.cod))}</td><td>${c.o.status && INFO_STATUS[c.o.status] ? INFO_STATUS[c.o.status].label : '—'}</td><td>${fmtDataCurta(c.o.criadoEm)}</td>
+          <td>${c.r.capQtd}</td><td>${c.r.insQtd}</td><td>${c.r.idxQtd}</td><td>${c.r.total}</td><td>${fmtMs(c.gasto)}</td><td>${fmtMs(c.r.w)}</td><td>${fmtMs(c.r.g)}</td><td>${fmtDataCurta(c.ultima)} ${fmtHoraCurta(c.ultima)}</td></tr>`).join('')}</tbody>
+        <tfoot><tr><td>Total (${tot.nCaixas})</td><td></td><td></td><td></td><td>${tot.capQtd}</td><td>${tot.insQtd}</td><td>${tot.idxQtd}</td><td>${tot.total}</td><td>${fmtMs(msGasto(ev))}</td><td>${fmtMs(tot.w)}</td><td>${fmtMs(tot.g)}</td><td></td></tr></tfoot></table></div>
         <div class="fx-sec">Operadores neste cliente</div>${rpTabelaOperadores(ev)}`;
     }
   }else{
@@ -4144,6 +4154,7 @@ function relatorioHTML(cfg){
         <tbody>${porCli.map(x=>`<tr><td><b>${escapeHtml(x.c)}</b></td><td>${x.r.nCaixas}</td><td>${x.r.prep}</td><td>${x.r.capQtd}</td><td>${x.r.insQtd}</td><td>${x.r.idxQtd}</td><td>${fmtMs(x.r.w)}</td><td>${fmtMs(x.r.g)}</td><td><b>${x.r.total}</b></td></tr>`).join('')}</tbody></table></div>`;
     }
   }
+  if(ev.length && ['geral','individual','setor'].includes(cfg.tipo)) corpo += rpTabelaObjetos(ev);
   const extras = [];
   if(cfg.cliente && cfg.tipo!=='cliente') extras.push('Cliente: '+cfg.cliente);
   if(cfg.setor) extras.push('Setor: '+cfg.setor);
