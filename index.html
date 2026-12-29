@@ -4039,10 +4039,10 @@ function relatorioSeparadoHTML(cfg){
 function relatorioHTML(cfg){
   const ev = eventosProducao(cfg);
   const logo = (document.querySelector('.brand-mark img')||{}).src || '';
-  const per = cfg.tipo==='objeto' ? 'Histórico completo' : textoPeriodo(cfg.mes, cfg.ano);
+  const per = cfg.tipo==='objeto' ? 'Histórico completo' : (cfg.periodo || textoPeriodo(cfg.mes, cfg.ano));
   let titulo, sub, corpo = '';
   const NOTA_EXP = ' Tempo útil = somente o expediente (07:30–16:30), sem almoço (12:00–13:00) e lanche (15:00–15:15). Tempo perdido = intervalo entre o fim de um lote e o início do próximo do mesmo operador, dentro do expediente.';
-  let nota = 'Considera etapas concluídas no período.' + NOTA_EXP;
+  let nota = (cfg.porFinalizacao ? 'Considera as caixas finalizadas na OS, com todas as etapas; caixas em aberto não entram.' : 'Considera etapas concluídas no período.') + NOTA_EXP;
   const tot = somarEventos(ev);
   const vazio = '<div class="rp-vazio">Nenhum registro de produção para os filtros escolhidos.</div>';
 
@@ -4175,7 +4175,8 @@ function abrirOpcoesRelatorio(){
   if(usuarioAtual && usuarioAtual.sub) return;
   const anos = anosDisponiveis();
   const val = id=>{ const e = document.getElementById(id); return e ? e.value : ''; };
-  const opSel = val('filtro-prod-operador'), mesSel = val('filtro-prod-mes'), anoSel = val('filtro-prod-ano');
+  const opSel = val('filtro-prod-operador'), osTela = val('filtro-prod-os');
+  const osEscolhida = cacheOS.find(o=>o.id===osTela) || (osTela==='atual' ? osAberta() : null), osSel = osEscolhida ? osEscolhida.id : '';
   const clientes = clientesConhecidos(), cliSel = val('filtro-prod-cliente'), setorSel = val('filtro-prod-setor');
   document.getElementById('modal-root').innerHTML = `
     <div class="modal-overlay" onclick="if(event.target===this) fecharModal()">
@@ -4220,9 +4221,10 @@ function abrirOpcoesRelatorio(){
           <datalist id="rel-obj-lista">${cacheObjetos.map(o=>`<option value="${escapeHtml(o.codigo)}"></option>`).join('')}</datalist>
           <div class="hint">O relatório da caixa mostra todo o histórico dela, sem filtro de mês e ano.</div>
         </div>
-        <div class="form-grid" id="rel-box-per">
-          <div><label>Mês</label><select id="rel-mes"><option value="">Todos</option>${NOMES_MES.map((m,i)=>`<option value="${i+1}" ${String(i+1)===mesSel?'selected':''}>${m}</option>`).join('')}</select></div>
-          <div><label>Ano</label><select id="rel-ano"><option value="">Todos</option>${anos.map(a=>`<option value="${a}" ${String(a)===anoSel?'selected':''}>${a}</option>`).join('')}</select></div>
+        <div id="rel-box-per">
+          <label>OS (ordem de serviço)</label>
+          <select id="rel-os">${cacheOS.slice().sort((a,b)=>b.ini-a.ini).map(o=>`<option value="${escapeHtml(o.id)}" ${o.id===osSel?'selected':''}>${escapeHtml(o.nome)} · ${fmtDataBR(o.ini)} ${o.fim ? 'a '+fmtDataBR(o.fim-1) : '(em andamento)'}</option>`).join('')}<option value="" ${osSel?'':'selected'}>Todo o período</option></select>
+          <div class="hint">Com uma OS, entram as caixas finalizadas nela, com todas as etapas, como na tela.</div>
         </div>
         <div class="err" id="rel-err"></div>
         <div class="modal-actions">
@@ -4254,7 +4256,7 @@ function relAtualizarCampos(){
 }
 async function gerarRelatorio(){
   const tipo = document.getElementById('rel-tipo').value;
-  const cfg = {tipo, mes:document.getElementById('rel-mes').value, ano:document.getElementById('rel-ano').value, matricula:'', cliente:'', etapa:'', codigo:''};
+  const cfg = {tipo, mes:'', ano:'', matricula:'', cliente:'', etapa:'', codigo:''};
   const errEl = document.getElementById('rel-err');
   if(tipo==='individual'){ cfg.matricula = (document.getElementById('rel-op')||{}).value || ''; if(!cfg.matricula){ errEl.textContent = 'Escolha um operador.'; return; } }
   if(tipo!=='objeto'){
@@ -4264,10 +4266,17 @@ async function gerarRelatorio(){
   }
   if(tipo==='cliente' && !cfg.cliente){ errEl.textContent = 'Escolha um cliente.'; return; }
   if(tipo==='objeto'){
-    cfg.codigo = ((document.getElementById('rel-obj')||{}).value || '').trim(); cfg.mes = ''; cfg.ano = '';
+    cfg.codigo = ((document.getElementById('rel-obj')||{}).value || '').trim();
     if(!cfg.codigo){ errEl.textContent = 'Informe o código da caixa.'; return; }
   }
-  await carregarObjetos(); await carregarOperadores();
+  const osId = tipo==='objeto' ? '' : document.getElementById('rel-os').value;
+  await carregarObjetos(); await carregarOperadores(); await carregarOS();
+  if(osId){
+    const os = cacheOS.find(o=>o.id===osId);
+    if(!os){ errEl.textContent = 'OS não encontrada. Abra o relatório de novo.'; return; }
+    Object.assign(cfg, {porFinalizacao:true, de:os.ini, ate:os.fim||0,
+      periodo:os.nome+' · '+fmtDataBR(os.ini)+(os.fim ? ' a '+fmtDataBR(os.fim-1) : ' (em andamento)')});
+  }
   if(tipo==='objeto'){
     const ach = cacheObjetos.find(o=>o.codigo.toLowerCase()===cfg.codigo.toLowerCase());
     if(!ach){ errEl.textContent = 'Caixa não encontrada. Confira o código.'; return; }
