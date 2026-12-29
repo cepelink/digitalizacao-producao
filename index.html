@@ -654,6 +654,20 @@ body.sub-gestor #main-gestor button[onclick^="abrirRelatorioMensal"]{display:non
   .rec-lookup.erro{background:var(--danger-soft); border-color:#f0c4c4; color:var(--danger); font-weight:500;}
   .rec-lookup.aviso{background:var(--amber-soft); border-color:#ecd9a8; color:#7a5212;}
 
+  /* ---------- Ordens de Serviço ---------- */
+  .ods-modal{max-width:760px;}
+  .ods-modal textarea{width:100%; font:inherit; padding:10px; border:1.5px solid var(--line); border-radius:8px;}
+  .ods-checks{display:flex; flex-wrap:wrap; gap:6px 16px;}
+  .ods-checks label{display:flex; align-items:center; gap:6px; margin:0; font-weight:400;}
+  .ods-checks input{width:auto; margin:0;}
+  .ods-folha{max-width:800px; margin:0 auto 30px; background:#fff; color:#000; padding:24px; font-size:12.5px;}
+  .ods-topo{display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; text-align:right;}
+  .ods-topo img{height:64px;}
+  .ods-folha table{box-shadow:none; border-radius:0; margin-bottom:10px; table-layout:fixed;}
+  .ods-folha th,.ods-folha td{border:1px solid #333; padding:3px 7px; font-size:12px; color:#000; overflow-wrap:anywhere; white-space:pre-line;}
+  .ods-folha th{background:var(--jade-soft); text-align:center; -webkit-print-color-adjust:exact; print-color-adjust:exact;}
+  .ods-folha tbody tr{cursor:auto;}
+  .ods-assina{margin-top:42px; border-top:1px solid #000; width:320px; padding-top:4px;}
 </style>
 <style id="tema-natal" media="not all">
 /* ===== NATAL (para remover: apague este bloco e o script "natal") ===== */
@@ -794,6 +808,7 @@ body::after{content:""; position:fixed; top:env(safe-area-inset-top,0px); left:0
         <b id="op-nome-exibicao"></b>
         Matrícula <span class="mono" id="op-matricula-exibicao"></span><br><span id="op-perfil-exibicao" style="font-size:12px;opacity:.85;"></span>
       </div>
+      <button class="navlink" data-etapa="ods" onclick="irParaEtapa('ods')">📋 Ordens de Serviço</button>
       <button class="navlink" data-etapa="recebimento" onclick="irParaEtapa('recebimento')">📦 Recebimento</button>
       <button class="navlink" data-etapa="preparacao" onclick="irParaEtapa('preparacao')">🛠️ Preparação <span class="badge-count" id="cnt-preparacao">0</span></button>
       <button class="navlink" data-etapa="captura" onclick="irParaEtapa('captura')">📷 Captura <span class="badge-count" id="cnt-captura">0</span></button>
@@ -823,6 +838,7 @@ body::after{content:""; position:fixed; top:env(safe-area-inset-top,0px); left:0
       <div class="ao-vivo" id="ao-vivo"><i></i> Ao vivo</div>
       <button class="navlink" data-gtab="painel" onclick="irParaAbaGestor('painel')">📊 Painel geral</button>
       <button class="navlink" data-gtab="dashboard" onclick="irParaAbaGestor('dashboard')">🖥️ Dashboard</button>
+      <button class="navlink" data-gtab="ods" onclick="irParaAbaGestor('ods')">📋 Ordens de Serviço</button>
       <button class="navlink" data-gtab="producao" onclick="irParaAbaGestor('producao')">📈 Produção por operador</button>
       <button class="navlink" data-gtab="tratamento" onclick="irParaAbaGestor('tratamento')">🖼️ Tratamento</button>
       <button class="navlink" data-gtab="extra" onclick="irParaAbaGestor('extra')">🕒 Expediente extra / Feriados</button>
@@ -1440,11 +1456,12 @@ async function renderMainOperador(){
   await carregarObjetos();
   await carregarOperadores();
   aplicarMenuEtapas();
-  if(etapaAtualOperador!=='recebimento' && !etapasVisiveisDoUsuario().includes(etapaAtualOperador)){
+  if(etapaAtualOperador!=='recebimento' && etapaAtualOperador!=='ods' && !etapasVisiveisDoUsuario().includes(etapaAtualOperador)){
     irParaEtapa('recebimento'); return;
   }
   await atualizarContadores();
   const main = document.getElementById('main-operador');
+  if(etapaAtualOperador==='ods'){ await carregarODS(); main.innerHTML = telaODS(); return; }
 
   if(etapaAtualOperador==='recebimento'){
     main.innerHTML = telaRecebimento();
@@ -2111,7 +2128,7 @@ async function abrirTelaGestor(){
   document.getElementById('nav-g-config').style.display = adm ? '' : 'none';
   document.getElementById('g-side-user').innerHTML = usuarioAtual.admin
     ? '<b>Administrador</b>Acesso total e cadastro de usuários'
-    : `<b>${escapeHtml(usuarioAtual.nome)}</b>${usuarioAtual.sub ? 'Sub-gestor · painel, dashboard e afastamentos' : 'Gestor · acesso total e cadastro de usuários'}`;
+    : `<b>${escapeHtml(usuarioAtual.nome)}</b>${usuarioAtual.sub ? 'Sub-gestor · painel, dashboard, afastamentos' : 'Gestor · acesso total e cadastro de usuários'}`;
   await carregarObjetos();
   await carregarOperadores();
   irParaAbaGestor('painel');
@@ -2137,7 +2154,8 @@ async function renderMainGestor(){
   if(abaAtualGestor==='dashboard' && main.querySelector('#iframe-dash')) return;
   await carregarObjetos();
   await carregarOperadores();
-  if(abaAtualGestor==='painel') main.innerHTML = await telaPainelGestor();
+  if(abaAtualGestor==='ods'){ await carregarODS(); main.innerHTML = telaODS(); }
+  else if(abaAtualGestor==='painel') main.innerHTML = await telaPainelGestor();
   else if(abaAtualGestor==='dashboard'){ main.innerHTML = telaDashboardGestor(); document.getElementById('iframe-dash').srcdoc = DASHBOARD_HTML + (usuarioAtual.sub ? '<style>[data-a="imprimir"],[data-a="osrel"]{display:none !important}</style>' : ''); }
   else if(abaAtualGestor==='producao'){ await carregarOS(); main.innerHTML = telaProducaoOperador(); }
   else if(abaAtualGestor==='extra') main.innerHTML = telaExtraGestor();
@@ -4582,7 +4600,8 @@ async function iniciarAoVivo(){
   const a = await Armazenar.observar('objetos', agendarAtualizacao);
   const b = await Armazenar.observar('operadores', agendarAtualizacao);
   const c = await Armazenar.observarExterno('grd_dados', 'objetosRecebidos', ()=>{ clearTimeout(debImport); debImport = setTimeout(importarDoRecebimento, 500); });
-  paraAoVivo = [a, b, c];
+  const d = await Armazenar.observar('ordens_servico', agendarAtualizacao);
+  paraAoVivo = [a, b, c, d];
   importarDoRecebimento();
   timerAoVivo = setInterval(()=>{ atualizarTelaAoVivo(); importarDoRecebimento(); }, 30000); // mantém as durações em dia e confere o recebimento
 }
@@ -4590,6 +4609,111 @@ function pararAoVivo(){
   paraAoVivo.forEach(f=>{ try{ f(); }catch(e){} });
   paraAoVivo = [];
   clearInterval(timerAoVivo); clearTimeout(debAoVivo); clearTimeout(debImport);
+}
+
+/* =========================================================
+   ORDENS DE SERVIÇO (documento para o cliente; não confundir com a OS de produção)
+   Gestor/administrador criam e editam; os demais só consultam.
+========================================================= */
+let cacheODS = [], odsBusca = '', odsEditando = null;
+const ODS_GRUPOS = [
+  ['servico','Serviço',['Preparação','Digitalização','Inspeção','Indexação','Tratamento de imagem','Remontagem']],
+  ['formato','Formato do documento',['A4','A3','Plantas','Mapas','Livros / Revista','Outros']],
+  ['drive','Disponibilização da mídia (drive)',['Sistema e-DOC','DVD/HD/Pendrive','Rede (interna)','Nuvem']],
+  ['arquivo','Tipo de arquivo',['PDF multipaginado','PDF pág. a pág.','Imagem']],
+  ['dpi','Tamanho',['300 dpi','200 dpi','150 dpi','72 dpi']],
+  ['cores','Cores',['Colorido (CMYK)','Colorido (RGB)','Preto e branco','Tons de cinza']],
+  ['ext','Extensão',['PDF','TIFF','JPG','Outros (RAW)']]
+];
+const ODS_CAMPOS = [['numero','Nº da OS'],['nome','Nome da OS'],['cliente','Cliente / Empresa'],['tipoDoc','Tipo de documento'],['qtd','Quantidade'],['setor','Setor'],['responsavel','Responsável'],['telefone','Telefone'],['email','E-mail'],['entrada','Data de entrada','date'],['entrega','Data de entrega','date']];
+const odsData = v => v ? v.split('-').reverse().join('/') : '';
+async function carregarODS(){
+  try{ const v = await Armazenar.get('ordens_servico'); cacheODS = v ? JSON.parse(v) : []; return true; }
+  catch(e){ mostrarToast('Sem conexão com o banco de dados.'); return false; }
+}
+function telaODS(){
+  return `<div class="main-head"><div><h2>Ordens de Serviço</h2><p>${ehAdmin() ? 'Crie, edite e imprima as ordens de serviço.' : 'Consulta das ordens de serviço.'}</p></div></div>
+    <div class="toolbar">${ehAdmin() ? '<button class="btn btn-outline" onclick="abrirFormODS()">➕ Nova OS</button>' : ''}
+      <input id="ods-busca" placeholder="Buscar por número, nome, cliente ou tipo..." value="${escapeHtml(odsBusca)}" oninput="odsBusca=this.value; document.getElementById('ods-lista').innerHTML=listaODS()"></div>
+    <div id="ods-lista">${listaODS()}</div>`;
+}
+function listaODS(){
+  const q = odsBusca.toLowerCase();
+  const l = cacheODS.filter(o=>[o.numero,o.nome,o.cliente,o.tipoDoc,o.setor].join(' ').toLowerCase().includes(q)).reverse();
+  if(!l.length) return `<div class="empty-state">${cacheODS.length ? 'Nenhuma OS encontrada.' : 'Nenhuma ordem de serviço cadastrada.'}</div>`;
+  return `<div class="table-wrap"><table class="resp"><thead><tr><th>Nº</th><th>Nome</th><th>Cliente</th><th>Documento</th><th>Entrada</th><th>Entrega</th><th></th></tr></thead><tbody>${l.map(o=>`
+    <tr onclick="verODS('${o.id}')"><td data-label="Nº" class="mono">${escapeHtml(o.numero)}</td><td data-label="Nome">${escapeHtml(o.nome||'')}</td><td data-label="Cliente">${escapeHtml(o.cliente)}</td><td data-label="Documento">${escapeHtml(o.tipoDoc||'')}</td><td data-label="Entrada">${odsData(o.entrada)}</td><td data-label="Entrega">${odsData(o.entrega)}</td>
+    <td data-label=""><button class="btn btn-outline btn-sm" onclick="event.stopPropagation(); verODS('${o.id}')">Consultar</button>
+    ${ehAdmin() ? `<button class="btn btn-ghost btn-sm" onclick="event.stopPropagation(); abrirFormODS('${o.id}')">Editar</button>
+    <button class="btn btn-danger btn-sm" onclick="event.stopPropagation(); excluirODS('${o.id}')">Excluir</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`;
+}
+function proximoNumeroODS(){
+  const ano = new Date().getFullYear();
+  const n = Math.max(0, ...cacheODS.map(o=>{ const m = String(o.numero).match(/^\d+\.(\d+)\.(\d{4})$/); return m && +m[2]===ano ? +m[1] : 0; }));
+  return '01.' + String(n+1).padStart(3,'0') + '.' + ano;
+}
+function abrirFormODS(id){
+  if(!ehAdmin()) return;
+  const o = cacheODS.find(x=>x.id===id) || {numero:proximoNumeroODS(), indexacao:'Nome\nMatrícula\nCPF\nData de admissão'};
+  odsEditando = id || null;
+  const area = (k,r)=>`<label>${r}</label><textarea id="ods-${k}" rows="4">${escapeHtml(o[k]||'')}</textarea>`;
+  document.getElementById('modal-root').innerHTML = `<div class="modal-overlay"><div class="modal ods-modal">
+    <h3>${id ? 'Editar' : 'Nova'} ordem de serviço</h3>
+    <div class="form-grid">${ODS_CAMPOS.map(([k,r,t])=>`<div><label>${r}</label><input id="ods-${k}" type="${t||'text'}" value="${escapeHtml(o[k]||'')}" autocomplete="off"></div>`).join('')}</div>
+    ${ODS_GRUPOS.map(([k,r,ops])=>`<div class="section-title">${r}</div><div class="ods-checks">${ops.map(x=>`<label><input type="checkbox" name="ods-${k}" value="${x}" ${(o[k]||[]).includes(x)?'checked':''}> ${x}</label>`).join('')}</div>`).join('')}
+    ${area('indexacao','Indexação (um campo por linha)')}${area('obs','Observação')}
+    <div class="err" id="ods-err"></div>
+    <div class="modal-actions"><button class="btn btn-outline" onclick="fecharModal()">Cancelar</button><button class="btn btn-ghost" onclick="salvarODS()">Salvar OS</button></div>
+  </div></div>`;
+}
+async function salvarODS(){
+  if(!ehAdmin()) return;
+  const erro = t => document.getElementById('ods-err').textContent = t;
+  const o = {};
+  [...ODS_CAMPOS.map(c=>c[0]),'indexacao','obs'].forEach(k=>o[k] = document.getElementById('ods-'+k).value.trim());
+  ODS_GRUPOS.forEach(([k])=>o[k] = [...document.querySelectorAll(`input[name="ods-${k}"]:checked`)].map(e=>e.value));
+  if(!o.numero || !o.cliente) return erro('Preencha o número da OS e o cliente.');
+  if(!await carregarODS()) return erro('Não foi possível salvar: sem conexão.');
+  if(cacheODS.some(x=>x.numero===o.numero && x.id!==odsEditando)) return erro('Já existe uma OS com esse número.');
+  const i = cacheODS.findIndex(x=>x.id===odsEditando);
+  const lista = cacheODS.slice(), quem = usuarioAtual.nome, agora = nowISO();
+  if(i>=0) lista[i] = {...lista[i], ...o, editadoPor:quem, editadoEm:agora};
+  else lista.push({...o, id:'ods'+Date.now(), criadoPor:quem, criadoEm:agora});
+  try{ await Armazenar.set('ordens_servico', JSON.stringify(lista)); }
+  catch(e){ return erro('Não foi possível salvar. Tente novamente.'); }
+  cacheODS = lista; fecharModal(); mostrarToast('OS salva.');
+  renderMainGestor();
+}
+async function excluirODS(id){
+  if(!ehAdmin()) return;
+  if(!await carregarODS()) return;
+  const o = cacheODS.find(x=>x.id===id);
+  if(!o || !confirm('Excluir a OS ' + o.numero + (o.nome ? ' — ' + o.nome : '') + '? Essa ação não pode ser desfeita.')) return;
+  const lista = cacheODS.filter(x=>x.id!==id);
+  try{ await Armazenar.set('ordens_servico', JSON.stringify(lista)); }
+  catch(e){ mostrarToast('Não foi possível excluir. Tente novamente.'); return; }
+  cacheODS = lista; mostrarToast('OS excluída.');
+  renderMainGestor();
+}
+function verODS(id){
+  const o = cacheODS.find(x=>x.id===id); if(!o) return;
+  const e = v => escapeHtml(v||'');
+  const logo = document.querySelector('.brand-mark img');
+  const par = (a,b)=>`<tr><td colspan="2"><b>${a[0]}:</b> ${a[1]}</td><td colspan="2"><b>${b[0]}:</b> ${b[1]}</td></tr>`;
+  const grupo = k => { const [,titulo,ops] = ODS_GRUPOS.find(g=>g[0]===k); let h = `<tr><th colspan="4">${titulo}</th></tr>`;
+    for(let i=0;i<ops.length;i+=2) h += '<tr>' + [ops[i],ops[i+1]].map(x=> x ? `<td>${x}</td><td><b>${(o[k]||[]).includes(x)?'X':''}</b></td>` : '<td></td><td></td>').join('') + '</tr>';
+    return h; };
+  const tab = h => `<table><tbody>${h}</tbody></table>`;
+  const root = document.getElementById('ficha-root');
+  root.innerHTML = `<div class="no-print" style="display:flex; gap:10px; justify-content:center; padding:14px;">
+      <button class="btn btn-outline" onclick="fecharFicha()">Fechar</button><button class="btn btn-ghost" onclick="window.print()">🖨️ Imprimir / PDF</button></div>
+    <div class="ods-folha"><div class="ods-topo">${logo ? `<img src="${logo.src}" alt="CEPE">` : '<b>CEPE</b>'}<div><h2 style="margin:0;">ORDEM DE SERVIÇO</h2><b>Nº ${e(o.numero)}</b>${o.nome ? '<br>'+e(o.nome) : ''}</div></div>
+    ${tab(par(['Cliente / Empresa',e(o.cliente)],['Data de entrada',odsData(o.entrada)]) + par(['Tipo de documento',e(o.tipoDoc)+(o.qtd?' — Qtd.: '+e(o.qtd):'')],['Data de entrega',odsData(o.entrega)]) + par(['Setor',e(o.setor)],['Telefone',e(o.telefone)]) + par(['Responsável',e(o.responsavel)],['E-mail',e(o.email)]))}
+    ${tab(grupo('servico'))}${tab(grupo('formato'))}${tab(grupo('drive')+grupo('arquivo'))}${tab(grupo('dpi')+grupo('cores')+grupo('ext'))}
+    ${tab(`<tr><th>Indexação</th></tr><tr><td>${e(o.indexacao)||'&nbsp;'}</td></tr><tr><th>Observação</th></tr><tr><td style="height:60px;">${e(o.obs)}</td></tr>`)}
+    <div class="ods-assina">Responsável</div></div>`;
+  root.classList.add('aberta');
+  document.body.classList.add('imprimindo-ficha'); document.body.style.overflow = 'hidden';
 }
 
 /* =========================================================
